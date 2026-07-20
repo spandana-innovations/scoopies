@@ -1,6 +1,7 @@
 <%- include('partials/head') %>
 <div class="login-wrap">
   <form class="login-card" method="post" action="/login">
+    <input type="hidden" name="_csrf" value="<%= csrfToken %>" />
     <div class="login-brand">🍦 <%= shopName %></div>
     <p class="login-sub">Staff dashboard</p>
     <%- include('partials/flash') %>

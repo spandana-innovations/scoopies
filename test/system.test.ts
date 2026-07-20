@@ -1,0 +1,115 @@
+import "./env";
+import { test } from "node:test";
+import assert from "node:assert/strict";
+
+import { formatMoney, rupeesToPaise, paiseToAmountString } from "../src/utils/money";
+import { canTransition, customerNotification, isTerminal } from "../src/domain/status";
+import { ORDER_STATUS } from "../src/domain/types";
+import { parseNativeOrder, parseTextCart } from "../src/whatsapp/cartParser";
+import { createProduct, getProductBySku } from "../src/db/products";
+import { getOrderWithItems } from "../src/db/orders";
+import {
+  createOrderFromCart,
+  markPaid,
+  advanceStatus,
+  cancelOrder,
+} from "../src/services/orderService";
+
+// Seed a small catalogue once for the DB-backed tests.
+createProduct({ sku: "VAN", name: "Vanilla", price_paise: 6000, stock: 30 });
+createProduct({ sku: "CHOC", name: "Chocolate", price_paise: 7000, stock: 30 });
+createProduct({ sku: "MANGO", name: "Mango", price_paise: 8000, stock: 20 });
+
+test("money formatting and parsing", () => {
+  assert.equal(formatMoney(19000), "₹190");
+  assert.equal(formatMoney(12550), "₹125.50");
+  assert.equal(rupeesToPaise("125.50"), 12550);
+  assert.equal(rupeesToPaise(60), 6000);
+  assert.equal(paiseToAmountString(19000), "190.00");
+});
+
+test("status transitions", () => {
+  assert.equal(canTransition(ORDER_STATUS.PENDING_PAYMENT, ORDER_STATUS.PAID), true);
+  assert.equal(
+    canTransition(ORDER_STATUS.PENDING_PAYMENT, ORDER_STATUS.COMPLETED),
+    false
+  );
+  assert.equal(canTransition(ORDER_STATUS.PAID, ORDER_STATUS.PREPARING), true);
+  assert.equal(isTerminal(ORDER_STATUS.COMPLETED), true);
+  assert.equal(isTerminal(ORDER_STATUS.PREPARING), false);
+
+  const note = customerNotification(ORDER_STATUS.PAID, { orderId: 7, shopName: "S" });
+  assert.match(note ?? "", /Payment received/);
+  assert.equal(customerNotification(ORDER_STATUS.PENDING_PAYMENT, { orderId: 1, shopName: "S" }), null);
+});
+
+test("native order price mapping (price ×1000 -> paise)", () => {
+  const lines = parseNativeOrder([
+    { name: "Vanilla", quantity: 2, price1000: 600 },
+    { name: "Skip", quantity: 0, price1000: 100 }, // dropped: qty 0
+  ]);
+  assert.equal(lines.length, 1);
+  assert.equal(lines[0].quantity, 2);
+  assert.equal(lines[0].unitPricePaise, 60); // 600 / 10
+});
+
+test("free-text cart parsing against catalogue", () => {
+  const lines = parseTextCart("2 Vanilla, 1 Chocolate");
+  assert.equal(lines.length, 2);
+  const van = lines.find((l) => l.name === "Vanilla");
+  const choc = lines.find((l) => l.name === "Chocolate");
+  assert.equal(van?.quantity, 2);
+  assert.equal(choc?.quantity, 1);
+  // Unknown items are ignored.
+  assert.equal(parseTextCart("5 Unicorn Swirl").length, 0);
+});
+
+test("order lifecycle: create → paid (stock deduction) → completed", async () => {
+  const vanBefore = getProductBySku("VAN")!.stock;
+
+  const order = await createOrderFromCart({
+    customerWaId: "911111111111",
+    customerName: "Test",
+    lines: parseTextCart("2 Vanilla, 1 Chocolate"),
+  });
+
+  assert.equal(order.status, ORDER_STATUS.PENDING_PAYMENT);
+  assert.equal(order.total_paise, 2 * 6000 + 7000); // ₹190
+  assert.equal(order.items.length, 2);
+
+  await markPaid(order.id);
+  const paid = getOrderWithItems(order.id)!;
+  assert.equal(paid.status, ORDER_STATUS.PAID);
+  assert.ok(paid.paid_at, "paid_at should be set");
+  assert.equal(getProductBySku("VAN")!.stock, vanBefore - 2);
+
+  await advanceStatus(order.id, ORDER_STATUS.PREPARING);
+  await advanceStatus(order.id, ORDER_STATUS.READY_FOR_PICKUP);
+  await advanceStatus(order.id, ORDER_STATUS.COMPLETED);
+  const done = getOrderWithItems(order.id)!;
+  assert.equal(done.status, ORDER_STATUS.COMPLETED);
+  assert.ok(done.completed_at, "completed_at should be set");
+});
+
+test("cancel after payment restores stock", async () => {
+  const mangoBefore = getProductBySku("MANGO")!.stock;
+  const order = await createOrderFromCart({
+    customerWaId: "922222222222",
+    lines: parseTextCart("3 Mango"),
+  });
+  await markPaid(order.id);
+  assert.equal(getProductBySku("MANGO")!.stock, mangoBefore - 3);
+
+  await cancelOrder(order.id);
+  assert.equal(getProductBySku("MANGO")!.stock, mangoBefore); // restocked
+  assert.equal(getOrderWithItems(order.id)!.status, ORDER_STATUS.CANCELLED);
+});
+
+test("invalid status transition is rejected", async () => {
+  const order = await createOrderFromCart({
+    customerWaId: "933333333333",
+    lines: parseTextCart("1 Vanilla"),
+  });
+  // pending_payment cannot jump straight to completed
+  await assert.rejects(() => advanceStatus(order.id, ORDER_STATUS.COMPLETED));
+});

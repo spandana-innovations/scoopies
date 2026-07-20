@@ -84,6 +84,12 @@ npm run build
 npm start
 ```
 
+### Tests
+
+```bash
+npm test      # money, status transitions, cart parsing, order lifecycle & stock
+```
+
 ---
 
 ## Configuration
@@ -115,6 +121,23 @@ to your UPI ID; staff confirm the payment in the dashboard, which marks the orde
 If you later want automatic confirmation, a gateway like Razorpay or Cashfree can
 be added (≈2% per transaction). This is optional and doesn't change the rest of
 the system.
+
+You can re-send the payment QR to a customer from the order screen while an order
+is still awaiting payment.
+
+---
+
+## Security & operations
+
+- **Dashboard auth** — password-protected; the first admin is created from
+  `ADMIN_USERNAME` / `ADMIN_PASSWORD` on first boot. **Change it after first login**
+  under **Account → Change password**.
+- **CSRF** — all dashboard form submissions are CSRF-protected.
+- **Health check** — `GET /healthz` returns `{ "status": "ok", "whatsapp": <linked?> }`
+  for uptime monitoring and container health. The nav bar also shows a live
+  WhatsApp-connection indicator.
+- **HTTPS** — the dashboard serves plain HTTP on 8080; for a public deployment put
+  it behind a TLS reverse proxy (see `deploy/ORACLE.md`).
 
 ---
 

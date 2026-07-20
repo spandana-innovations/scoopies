@@ -44,13 +44,19 @@
 
       <% if (order.status === ORDER_STATUS.PENDING_PAYMENT) { %>
         <form method="post" action="/orders/<%= order.id %>/paid" class="stack">
+          <input type="hidden" name="_csrf" value="<%= csrfToken %>" />
           <p class="muted">Confirm you've received the UPI payment for <%= formatMoney(order.total_paise) %>.</p>
           <button class="btn btn-primary">✅ Confirm payment</button>
+        </form>
+        <form method="post" action="/orders/<%= order.id %>/resend-qr" class="stack">
+          <input type="hidden" name="_csrf" value="<%= csrfToken %>" />
+          <button class="btn">🔁 Re-send payment QR</button>
         </form>
       <% } %>
 
       <% if (nextStatuses.length > 0 && order.status !== ORDER_STATUS.PENDING_PAYMENT) { %>
         <form method="post" action="/orders/<%= order.id %>/status" class="row">
+          <input type="hidden" name="_csrf" value="<%= csrfToken %>" />
           <select name="status">
             <% nextStatuses.forEach(function(s){ %>
               <option value="<%= s %>"><%= statusLabel(s) %></option>
@@ -63,6 +69,7 @@
       <% if (order.status !== 'completed' && order.status !== 'cancelled') { %>
         <form method="post" action="/orders/<%= order.id %>/cancel" class="stack"
               onsubmit="return confirm('Cancel this order? The customer will be notified.');">
+          <input type="hidden" name="_csrf" value="<%= csrfToken %>" />
           <button class="btn btn-danger">Cancel order</button>
         </form>
       <% } %>
@@ -71,6 +78,7 @@
     <section class="panel">
       <h2>Fulfilment</h2>
       <form method="post" action="/orders/<%= order.id %>/fulfilment" class="stack">
+        <input type="hidden" name="_csrf" value="<%= csrfToken %>" />
         <label class="inline">
           <input type="radio" name="fulfilment_type" value="pickup"
             <%= order.fulfilment_type !== 'delivery' ? 'checked' : '' %> /> Pickup

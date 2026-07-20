@@ -28,3 +28,16 @@ export function createUser(username: string, plainPassword: string): DashboardUs
 export function verifyPassword(user: DashboardUser, plainPassword: string): boolean {
   return bcrypt.compareSync(plainPassword, user.password_hash);
 }
+
+export function updatePassword(userId: number, newPlainPassword: string): void {
+  const hash = bcrypt.hashSync(newPlainPassword, 10);
+  getDb()
+    .prepare("UPDATE dashboard_users SET password_hash = ? WHERE id = ?")
+    .run(hash, userId);
+}
+
+export function getUserById(id: number): DashboardUser | undefined {
+  return getDb()
+    .prepare("SELECT * FROM dashboard_users WHERE id = ?")
+    .get(id) as DashboardUser | undefined;
+}

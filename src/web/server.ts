@@ -6,10 +6,13 @@ import { logger } from "../utils/logger";
 import { formatMoney } from "../utils/money";
 import { STATUS_LABELS } from "../domain/status";
 import { countUsers, createUser } from "../db/users";
+import { getMessenger } from "../whatsapp/registry";
 import { authRouter } from "./auth";
+import { csrf } from "./csrf";
 import { ordersRouter } from "./routes/orders";
 import { productsRouter } from "./routes/products";
 import { staffRouter } from "./routes/staff";
+import { accountRouter } from "./routes/account";
 
 /** Creates the initial admin user from env if no dashboard users exist. */
 function ensureAdminUser(): void {
@@ -32,6 +35,11 @@ export function createServer(): express.Express {
   app.use(express.urlencoded({ extended: true }));
   app.use(express.static(path.join(__dirname, "..", "..", "public")));
 
+  // Health check for Docker / monitoring — public, no session needed.
+  app.get("/healthz", (_req, res) => {
+    res.json({ status: "ok", whatsapp: getMessenger().isReady() });
+  });
+
   app.use(
     session({
       secret: config.sessionSecret,
@@ -45,11 +53,15 @@ export function createServer(): express.Express {
     })
   );
 
+  // CSRF protection for all mutating dashboard requests (after session + body).
+  app.use(csrf);
+
   // View locals available to every template.
   app.use((req, res, next) => {
     res.locals.shopName = config.shopName;
     res.locals.currency = config.currencySymbol;
     res.locals.username = req.session.username;
+    res.locals.whatsappReady = getMessenger().isReady();
     res.locals.formatMoney = formatMoney;
     res.locals.statusLabel = (s: string) =>
       (STATUS_LABELS as Record<string, string>)[s] ?? s;
@@ -61,6 +73,7 @@ export function createServer(): express.Express {
   app.use(ordersRouter);
   app.use(productsRouter);
   app.use(staffRouter);
+  app.use(accountRouter);
 
   // 404
   app.use((req, res) => {

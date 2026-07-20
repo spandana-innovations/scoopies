@@ -39,6 +39,10 @@ h2 { font-size: 1.05rem; margin: 0 0 .75rem; }
 .mainnav a.active { color: #fff; border-bottom-color: #fff; }
 .logout { display: flex; align-items: center; gap: .75rem; }
 .who { color: #ffffffcc; font-size: .9rem; }
+.wa-status { display: inline-flex; align-items: center; gap: .35rem; font-size: .8rem; color: #ffffffcc; white-space: nowrap; }
+.wa-status .dot { width: 8px; height: 8px; border-radius: 50%; display: inline-block; }
+.wa-on .dot { background: #7CFC9A; box-shadow: 0 0 0 2px #7cfc9a44; }
+.wa-off .dot { background: #ffcf9e; box-shadow: 0 0 0 2px #ffcf9e44; }
 
 .container { max-width: 1000px; margin: 1.5rem auto; padding: 0 1.25rem; }
 

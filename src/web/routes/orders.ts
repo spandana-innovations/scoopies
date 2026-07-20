@@ -14,6 +14,7 @@ import {
   assignDeliveryStaff,
   cancelOrder,
   markPaid,
+  sendPaymentRequest,
   setFulfilment,
 } from "../../services/orderService";
 
@@ -76,6 +77,19 @@ ordersRouter.post("/orders/:id/paid", async (req, res) => {
   await runAction(req, res, async (id) => {
     await markPaid(id);
     return "Payment confirmed — customer notified and stock updated.";
+  });
+});
+
+// Re-send the UPI payment QR to the customer (pending orders only).
+ordersRouter.post("/orders/:id/resend-qr", async (req, res) => {
+  await runAction(req, res, async (id) => {
+    const order = getOrderWithItems(id);
+    if (!order) throw new Error("Order not found");
+    if (order.status !== ORDER_STATUS.PENDING_PAYMENT) {
+      throw new Error("Payment QR can only be re-sent while awaiting payment.");
+    }
+    await sendPaymentRequest(order);
+    return "Payment QR re-sent to the customer.";
   });
 });
 
