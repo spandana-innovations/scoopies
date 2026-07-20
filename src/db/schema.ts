@@ -1,0 +1,76 @@
+import type Database from "better-sqlite3";
+
+/**
+ * Creates all tables if they do not exist. Idempotent — safe to run on every
+ * boot. SQLite is a single file; there is no separate migration engine for the
+ * MVP, but each statement is written to be additive.
+ */
+export function migrate(db: Database.Database): void {
+  db.pragma("journal_mode = WAL");
+  db.pragma("foreign_keys = ON");
+
+  db.exec(`
+    CREATE TABLE IF NOT EXISTS products (
+      id            INTEGER PRIMARY KEY AUTOINCREMENT,
+      sku           TEXT    NOT NULL UNIQUE,
+      name          TEXT    NOT NULL,
+      description   TEXT,
+      price_paise   INTEGER NOT NULL CHECK (price_paise >= 0),
+      stock         INTEGER NOT NULL DEFAULT 0,
+      is_active     INTEGER NOT NULL DEFAULT 1,
+      created_at    TEXT    NOT NULL DEFAULT (datetime('now')),
+      updated_at    TEXT    NOT NULL DEFAULT (datetime('now'))
+    );
+
+    CREATE TABLE IF NOT EXISTS orders (
+      id                INTEGER PRIMARY KEY AUTOINCREMENT,
+      customer_wa_id    TEXT    NOT NULL,
+      customer_name     TEXT,
+      status            TEXT    NOT NULL DEFAULT 'pending_payment',
+      fulfilment_type   TEXT,
+      delivery_address  TEXT,
+      delivery_staff_id INTEGER REFERENCES delivery_staff(id) ON DELETE SET NULL,
+      total_paise       INTEGER NOT NULL DEFAULT 0,
+      note              TEXT,
+      created_at        TEXT    NOT NULL DEFAULT (datetime('now')),
+      updated_at        TEXT    NOT NULL DEFAULT (datetime('now')),
+      paid_at           TEXT,
+      completed_at      TEXT
+    );
+
+    CREATE INDEX IF NOT EXISTS idx_orders_status ON orders(status);
+    CREATE INDEX IF NOT EXISTS idx_orders_customer ON orders(customer_wa_id);
+
+    CREATE TABLE IF NOT EXISTS order_items (
+      id                INTEGER PRIMARY KEY AUTOINCREMENT,
+      order_id          INTEGER NOT NULL REFERENCES orders(id) ON DELETE CASCADE,
+      product_id        INTEGER REFERENCES products(id) ON DELETE SET NULL,
+      product_name      TEXT    NOT NULL,
+      unit_price_paise  INTEGER NOT NULL,
+      quantity          INTEGER NOT NULL CHECK (quantity > 0),
+      line_total_paise  INTEGER NOT NULL
+    );
+
+    CREATE INDEX IF NOT EXISTS idx_order_items_order ON order_items(order_id);
+
+    CREATE TABLE IF NOT EXISTS dashboard_users (
+      id            INTEGER PRIMARY KEY AUTOINCREMENT,
+      username      TEXT    NOT NULL UNIQUE,
+      password_hash TEXT    NOT NULL,
+      created_at    TEXT    NOT NULL DEFAULT (datetime('now'))
+    );
+
+    CREATE TABLE IF NOT EXISTS delivery_staff (
+      id          INTEGER PRIMARY KEY AUTOINCREMENT,
+      name        TEXT    NOT NULL,
+      phone       TEXT,
+      is_active   INTEGER NOT NULL DEFAULT 1,
+      created_at  TEXT    NOT NULL DEFAULT (datetime('now'))
+    );
+
+    CREATE TABLE IF NOT EXISTS settings (
+      key   TEXT PRIMARY KEY,
+      value TEXT NOT NULL
+    );
+  `);
+}

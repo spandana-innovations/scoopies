@@ -1,0 +1,98 @@
+<%- include('partials/head') %>
+<%- include('partials/nav') %>
+<main class="container">
+  <a class="back" href="/">← All orders</a>
+  <%- include('partials/flash') %>
+
+  <div class="order-head">
+    <h1>Order #<%= order.id %></h1>
+    <span class="badge status-<%= order.status %>"><%= statusLabel(order.status) %></span>
+  </div>
+
+  <div class="detail-grid">
+    <section class="panel">
+      <h2>Items</h2>
+      <table class="lines">
+        <% order.items.forEach(function(it) { %>
+          <tr>
+            <td class="q"><%= it.quantity %>×</td>
+            <td><%= it.product_name %><% if (it.product_id == null) { %> <span class="warn-inline">unmatched</span><% } %></td>
+            <td class="r"><%= formatMoney(it.line_total_paise) %></td>
+          </tr>
+        <% }) %>
+        <tr class="total">
+          <td colspan="2">Total</td>
+          <td class="r"><%= formatMoney(order.total_paise) %></td>
+        </tr>
+      </table>
+      <% if (order.note) { %><p class="note">Note: <%= order.note %></p><% } %>
+    </section>
+
+    <section class="panel">
+      <h2>Customer</h2>
+      <p><strong><%= order.customer_name || '—' %></strong><br />
+        <a href="https://wa.me/<%= order.customer_wa_id %>" target="_blank" rel="noopener"><%= order.customer_wa_id %></a></p>
+      <p class="muted">Created <%= order.created_at %></p>
+      <% if (order.paid_at) { %><p class="muted">Paid <%= order.paid_at %></p><% } %>
+      <% if (order.completed_at) { %><p class="muted">Completed <%= order.completed_at %></p><% } %>
+    </section>
+  </div>
+
+  <div class="detail-grid">
+    <section class="panel">
+      <h2>Actions</h2>
+
+      <% if (order.status === ORDER_STATUS.PENDING_PAYMENT) { %>
+        <form method="post" action="/orders/<%= order.id %>/paid" class="stack">
+          <p class="muted">Confirm you've received the UPI payment for <%= formatMoney(order.total_paise) %>.</p>
+          <button class="btn btn-primary">✅ Confirm payment</button>
+        </form>
+      <% } %>
+
+      <% if (nextStatuses.length > 0 && order.status !== ORDER_STATUS.PENDING_PAYMENT) { %>
+        <form method="post" action="/orders/<%= order.id %>/status" class="row">
+          <select name="status">
+            <% nextStatuses.forEach(function(s){ %>
+              <option value="<%= s %>"><%= statusLabel(s) %></option>
+            <% }) %>
+          </select>
+          <button class="btn btn-primary">Update status</button>
+        </form>
+      <% } %>
+
+      <% if (order.status !== 'completed' && order.status !== 'cancelled') { %>
+        <form method="post" action="/orders/<%= order.id %>/cancel" class="stack"
+              onsubmit="return confirm('Cancel this order? The customer will be notified.');">
+          <button class="btn btn-danger">Cancel order</button>
+        </form>
+      <% } %>
+    </section>
+
+    <section class="panel">
+      <h2>Fulfilment</h2>
+      <form method="post" action="/orders/<%= order.id %>/fulfilment" class="stack">
+        <label class="inline">
+          <input type="radio" name="fulfilment_type" value="pickup"
+            <%= order.fulfilment_type !== 'delivery' ? 'checked' : '' %> /> Pickup
+        </label>
+        <label class="inline">
+          <input type="radio" name="fulfilment_type" value="delivery"
+            <%= order.fulfilment_type === 'delivery' ? 'checked' : '' %> /> Delivery
+        </label>
+        <label>Delivery address
+          <textarea name="delivery_address" rows="2"><%= order.delivery_address || '' %></textarea>
+        </label>
+        <label>Assign delivery person
+          <select name="delivery_staff_id">
+            <option value="">— none —</option>
+            <% deliveryStaff.forEach(function(ds){ %>
+              <option value="<%= ds.id %>" <%= order.delivery_staff_id === ds.id ? 'selected' : '' %>><%= ds.name %></option>
+            <% }) %>
+          </select>
+        </label>
+        <button class="btn">Save fulfilment</button>
+      </form>
+    </section>
+  </div>
+</main>
+<%- include('partials/foot') %>

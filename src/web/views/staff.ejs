@@ -1,0 +1,42 @@
+<%- include('partials/head') %>
+<%- include('partials/nav') %>
+<main class="container">
+  <h1>Delivery staff</h1>
+  <%- include('partials/flash') %>
+
+  <section class="panel">
+    <h2>Add a delivery person</h2>
+    <form method="post" action="/staff" class="grid-form">
+      <label>Name<input name="name" placeholder="Ravi" required /></label>
+      <label>Phone<input name="phone" placeholder="9812345678" /></label>
+      <button class="btn btn-primary">Add</button>
+    </form>
+  </section>
+
+  <section class="panel">
+    <h2>Team</h2>
+    <% if (staff.length === 0) { %>
+      <p class="empty">No delivery staff added yet.</p>
+    <% } else { %>
+      <table class="grid-table">
+        <thead><tr><th>Name</th><th>Phone</th><th>Status</th><th></th></tr></thead>
+        <tbody>
+          <% staff.forEach(function(s) { %>
+            <tr class="<%= s.is_active ? '' : 'row-off' %>">
+              <td><%= s.name %></td>
+              <td><%= s.phone || '—' %></td>
+              <td><%= s.is_active ? 'Active' : 'Inactive' %></td>
+              <td>
+                <form method="post" action="/staff/<%= s.id %>/active" class="inline-form">
+                  <input type="hidden" name="active" value="<%= s.is_active ? '0' : '1' %>" />
+                  <button class="btn btn-sm"><%= s.is_active ? 'Deactivate' : 'Activate' %></button>
+                </form>
+              </td>
+            </tr>
+          <% }) %>
+        </tbody>
+      </table>
+    <% } %>
+  </section>
+</main>
+<%- include('partials/foot') %>

@@ -1,0 +1,16 @@
+<%- include('partials/head') %>
+<div class="login-wrap">
+  <form class="login-card" method="post" action="/login">
+    <div class="login-brand">🍦 <%= shopName %></div>
+    <p class="login-sub">Staff dashboard</p>
+    <%- include('partials/flash') %>
+    <label>Username
+      <input type="text" name="username" autocomplete="username" autofocus required />
+    </label>
+    <label>Password
+      <input type="password" name="password" autocomplete="current-password" required />
+    </label>
+    <button type="submit" class="btn btn-primary btn-block">Sign in</button>
+  </form>
+</div>
+<%- include('partials/foot') %>

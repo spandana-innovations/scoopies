@@ -1,0 +1,142 @@
+import { Router } from "express";
+import { requireAuth } from "../auth";
+import { logger } from "../../utils/logger";
+import {
+  ORDER_STATUS,
+  FULFILMENT_TYPE,
+  type OrderStatus,
+} from "../../domain/types";
+import { ALLOWED_TRANSITIONS } from "../../domain/status";
+import { listOrders, getOrderWithItems, orderCounts } from "../../db/orders";
+import { listDeliveryStaff } from "../../db/deliveryStaff";
+import {
+  advanceStatus,
+  assignDeliveryStaff,
+  cancelOrder,
+  markPaid,
+  setFulfilment,
+} from "../../services/orderService";
+
+export const ordersRouter = Router();
+ordersRouter.use(requireAuth);
+
+const ACTIVE_STATUSES: OrderStatus[] = [
+  ORDER_STATUS.PENDING_PAYMENT,
+  ORDER_STATUS.PAID,
+  ORDER_STATUS.PREPARING,
+  ORDER_STATUS.READY_FOR_PICKUP,
+  ORDER_STATUS.OUT_FOR_DELIVERY,
+];
+
+// Dashboard home — active orders board.
+ordersRouter.get("/", (req, res) => {
+  const filter = (req.query.status as string) || "active";
+  let orders;
+  if (filter === "all") {
+    orders = listOrders({ limit: 100 });
+  } else if (filter === "active") {
+    orders = listOrders({ status: ACTIVE_STATUSES, limit: 100 });
+  } else {
+    orders = listOrders({ status: filter as OrderStatus, limit: 100 });
+  }
+
+  res.render("orders", {
+    title: "Orders",
+    orders,
+    counts: orderCounts(),
+    filter,
+  });
+});
+
+// Order detail.
+ordersRouter.get("/orders/:id", (req, res) => {
+  const order = getOrderWithItems(Number(req.params.id));
+  if (!order) {
+    res.status(404).render("error", { title: "Not found", message: "Order not found" });
+    return;
+  }
+  const nextStatuses = (ALLOWED_TRANSITIONS[order.status] || []).filter(
+    (s) => s !== ORDER_STATUS.CANCELLED
+  );
+  const flash = req.session.flash;
+  req.session.flash = undefined;
+  res.render("order", {
+    title: `Order #${order.id}`,
+    order,
+    nextStatuses,
+    deliveryStaff: listDeliveryStaff(),
+    flash,
+    FULFILMENT_TYPE,
+    ORDER_STATUS,
+  });
+});
+
+// Confirm payment (mark paid + deduct stock + notify).
+ordersRouter.post("/orders/:id/paid", async (req, res) => {
+  await runAction(req, res, async (id) => {
+    await markPaid(id);
+    return "Payment confirmed — customer notified and stock updated.";
+  });
+});
+
+// Advance to an arbitrary allowed status.
+ordersRouter.post("/orders/:id/status", async (req, res) => {
+  const to = (req.body.status as OrderStatus) ?? "";
+  await runAction(req, res, async (id) => {
+    await advanceStatus(id, to);
+    return `Order moved to ${to.replace(/_/g, " ")}.`;
+  });
+});
+
+// Set fulfilment type (pickup / delivery) + optional address & staff.
+ordersRouter.post("/orders/:id/fulfilment", async (req, res) => {
+  const type = req.body.fulfilment_type === "delivery"
+    ? FULFILMENT_TYPE.DELIVERY
+    : FULFILMENT_TYPE.PICKUP;
+  const deliveryAddress = (req.body.delivery_address as string) || null;
+  const staffRaw = req.body.delivery_staff_id as string;
+  const deliveryStaffId = staffRaw ? Number(staffRaw) : null;
+
+  await runAction(req, res, async (id) => {
+    setFulfilment(id, type, { deliveryAddress, deliveryStaffId });
+    return "Fulfilment details updated.";
+  });
+});
+
+// Assign / reassign delivery staff.
+ordersRouter.post("/orders/:id/assign", async (req, res) => {
+  const staffRaw = req.body.delivery_staff_id as string;
+  const staffId = staffRaw ? Number(staffRaw) : null;
+  await runAction(req, res, async (id) => {
+    assignDeliveryStaff(id, staffId);
+    return "Delivery person assigned.";
+  });
+});
+
+// Cancel.
+ordersRouter.post("/orders/:id/cancel", async (req, res) => {
+  await runAction(req, res, async (id) => {
+    await cancelOrder(id);
+    return "Order cancelled — customer notified.";
+  });
+});
+
+/** Shared action runner: parses id, runs the action, sets a flash, redirects back. */
+async function runAction(
+  req: import("express").Request,
+  res: import("express").Response,
+  action: (id: number) => Promise<string>
+): Promise<void> {
+  const id = Number(req.params.id);
+  try {
+    const message = await action(id);
+    req.session.flash = { type: "success", message };
+  } catch (err) {
+    logger.error({ err, orderId: id }, "Order action failed");
+    req.session.flash = {
+      type: "error",
+      message: err instanceof Error ? err.message : "Action failed",
+    };
+  }
+  res.redirect(`/orders/${id}`);
+}

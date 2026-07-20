@@ -1,0 +1,256 @@
+import { config } from "../config";
+import { logger } from "../utils/logger";
+import { formatMoney } from "../utils/money";
+import {
+  ORDER_STATUS,
+  FULFILMENT_TYPE,
+  STATUS_LABELS,
+  type FulfilmentType,
+  type OrderStatus,
+  type OrderWithItems,
+} from "../domain/types";
+import { canTransition, customerNotification, isTerminal } from "../domain/status";
+import * as ordersRepo from "../db/orders";
+import * as productsRepo from "../db/products";
+import { buildUpiQrPng } from "../payments/upi";
+import { getMessenger } from "../whatsapp/registry";
+import type { IncomingOrder } from "../whatsapp/types";
+
+/**
+ * Resolves an incoming WhatsApp cart into a stored order (status: Pending
+ * Payment) and immediately sends the customer a UPI payment QR for the exact
+ * total. Unmatched lines are kept with the name the customer sent and a zero
+ * price so staff can see and correct them in the dashboard, rather than
+ * silently dropping the item.
+ */
+export async function createOrderFromCart(
+  incoming: IncomingOrder
+): Promise<OrderWithItems> {
+  const items = incoming.lines
+    .filter((line) => line.quantity > 0)
+    .map((line) => {
+      const product = resolveProduct(line.productRef, line.name);
+      return {
+        product_id: product?.id ?? null,
+        product_name: product?.name ?? line.name,
+        unit_price_paise: product?.price_paise ?? line.unitPricePaise ?? 0,
+        quantity: line.quantity,
+      };
+    });
+
+  if (items.length === 0) {
+    throw new Error("Cart contained no orderable items");
+  }
+
+  const order = ordersRepo.createOrder({
+    customer_wa_id: incoming.customerWaId,
+    customer_name: incoming.customerName ?? null,
+    items,
+    note: incoming.note ?? null,
+  });
+
+  logger.info(
+    { orderId: order.id, total: order.total_paise, items: items.length },
+    "Order created from cart"
+  );
+
+  await sendPaymentRequest(order);
+  return order;
+}
+
+function resolveProduct(ref: string | undefined, name: string) {
+  if (ref) {
+    const bySku = productsRepo.getProductBySku(ref);
+    if (bySku) return bySku;
+    const asId = Number(ref);
+    if (Number.isFinite(asId)) {
+      const byId = productsRepo.getProduct(asId);
+      if (byId) return byId;
+    }
+  }
+  return productsRepo.findProductByName(name);
+}
+
+/** Builds and sends the UPI QR + itemised summary to the customer. */
+export async function sendPaymentRequest(order: OrderWithItems): Promise<void> {
+  const messenger = getMessenger();
+  const summary = formatOrderSummary(order);
+
+  if (!config.upiVpa) {
+    // No UPI configured yet — send the summary as text so nothing silently fails.
+    await messenger.sendText(
+      order.customer_wa_id,
+      `${summary}\n\n(Payment setup is pending — our staff will share payment details shortly.)`
+    );
+    logger.warn({ orderId: order.id }, "UPI not configured; sent text-only summary");
+    return;
+  }
+
+  const { png } = await buildUpiQrPng({
+    amountPaise: order.total_paise,
+    note: `${config.shopName} order #${order.id}`,
+    reference: `ORDER${order.id}`,
+  });
+
+  const caption =
+    `${summary}\n\n` +
+    `Scan this QR with any UPI app (GPay, PhonePe, Paytm…) to pay ` +
+    `${formatMoney(order.total_paise)}. ` +
+    `Once we confirm your payment, we'll start preparing your order. 🍦`;
+
+  await messenger.sendImage(order.customer_wa_id, png, caption);
+  logger.info({ orderId: order.id }, "Payment QR sent to customer");
+}
+
+/**
+ * Marks an order paid: deducts stock for each matched line, stamps paid_at, and
+ * notifies the customer. Low-stock alerts are sent to the owner if configured.
+ */
+export async function markPaid(orderId: number): Promise<OrderWithItems> {
+  const order = requireOrder(orderId);
+  if (order.status !== ORDER_STATUS.PENDING_PAYMENT) {
+    throw new Error(
+      `Order #${orderId} is ${STATUS_LABELS[order.status]}, not awaiting payment`
+    );
+  }
+
+  ordersRepo.updateOrderStatus(orderId, ORDER_STATUS.PAID, { paid: true });
+
+  // Deduct stock for matched products.
+  for (const item of order.items) {
+    if (item.product_id != null) {
+      productsRepo.adjustStock(item.product_id, -item.quantity);
+    }
+  }
+
+  await notifyStatus(orderId, ORDER_STATUS.PAID);
+  await checkLowStock(order);
+
+  return requireOrder(orderId);
+}
+
+/**
+ * Advances an order to the next status (validated against the lifecycle) and
+ * notifies the customer. Use setFulfilment first if moving into a delivery /
+ * pickup state so the message is accurate.
+ */
+export async function advanceStatus(
+  orderId: number,
+  to: OrderStatus
+): Promise<OrderWithItems> {
+  const order = requireOrder(orderId);
+
+  if (to === ORDER_STATUS.PAID) {
+    return markPaid(orderId);
+  }
+
+  if (!canTransition(order.status, to)) {
+    throw new Error(
+      `Cannot move order #${orderId} from ${STATUS_LABELS[order.status]} to ${STATUS_LABELS[to]}`
+    );
+  }
+
+  const completed = to === ORDER_STATUS.COMPLETED;
+  ordersRepo.updateOrderStatus(orderId, to, { completed });
+  await notifyStatus(orderId, to);
+  return requireOrder(orderId);
+}
+
+/** Cancels an order. If it had already been paid, stock is restored. */
+export async function cancelOrder(orderId: number): Promise<OrderWithItems> {
+  const order = requireOrder(orderId);
+  if (isTerminal(order.status)) {
+    throw new Error(`Order #${orderId} is already ${STATUS_LABELS[order.status]}`);
+  }
+
+  const wasPaid = order.paid_at != null;
+  ordersRepo.updateOrderStatus(orderId, ORDER_STATUS.CANCELLED);
+
+  if (wasPaid) {
+    for (const item of order.items) {
+      if (item.product_id != null) {
+        productsRepo.adjustStock(item.product_id, item.quantity);
+      }
+    }
+  }
+
+  await notifyStatus(orderId, ORDER_STATUS.CANCELLED);
+  return requireOrder(orderId);
+}
+
+export function setFulfilment(
+  orderId: number,
+  fulfilment: FulfilmentType,
+  opts?: { deliveryAddress?: string | null; deliveryStaffId?: number | null }
+): OrderWithItems {
+  requireOrder(orderId);
+  ordersRepo.setFulfilment(orderId, fulfilment, opts);
+  return requireOrder(orderId);
+}
+
+export function assignDeliveryStaff(
+  orderId: number,
+  staffId: number | null
+): OrderWithItems {
+  requireOrder(orderId);
+  ordersRepo.assignDeliveryStaff(orderId, staffId);
+  return requireOrder(orderId);
+}
+
+// ─── helpers ──────────────────────────────────────────────────────────────
+
+function requireOrder(orderId: number): OrderWithItems {
+  const order = ordersRepo.getOrderWithItems(orderId);
+  if (!order) throw new Error(`Order #${orderId} not found`);
+  return order;
+}
+
+async function notifyStatus(orderId: number, status: OrderStatus): Promise<void> {
+  const message = customerNotification(status, {
+    orderId,
+    shopName: config.shopName,
+  });
+  if (!message) return;
+  const order = ordersRepo.getOrder(orderId);
+  if (!order) return;
+  try {
+    await getMessenger().sendText(order.customer_wa_id, message);
+  } catch (err) {
+    logger.error({ err, orderId, status }, "Failed to send status notification");
+  }
+}
+
+async function checkLowStock(order: OrderWithItems): Promise<void> {
+  if (!config.ownerWhatsapp) return;
+
+  const alerts: string[] = [];
+  for (const item of order.items) {
+    if (item.product_id == null) continue;
+    const product = productsRepo.getProduct(item.product_id);
+    if (product && product.stock <= config.lowStockThreshold) {
+      alerts.push(`• ${product.name}: ${product.stock} left`);
+    }
+  }
+  if (alerts.length === 0) return;
+
+  const text = `⚠️ Low stock alert:\n${alerts.join("\n")}`;
+  try {
+    await getMessenger().sendText(config.ownerWhatsapp, text);
+  } catch (err) {
+    logger.error({ err }, "Failed to send low-stock alert");
+  }
+}
+
+export function formatOrderSummary(order: OrderWithItems): string {
+  const lines = order.items.map(
+    (item) =>
+      `${item.quantity} × ${item.product_name} — ${formatMoney(item.line_total_paise)}`
+  );
+  return (
+    `🧾 *${config.shopName}* — Order #${order.id}\n` +
+    lines.join("\n") +
+    `\n────────────────\n*Total: ${formatMoney(order.total_paise)}*`
+  );
+}
+
+export { FULFILMENT_TYPE };

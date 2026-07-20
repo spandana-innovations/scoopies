@@ -1,0 +1,264 @@
+import fs from "fs";
+import pino from "pino";
+import qrcodeTerminal from "qrcode-terminal";
+import makeWASocket, {
+  DisconnectReason,
+  useMultiFileAuthState,
+  fetchLatestBaileysVersion,
+  type WASocket,
+  type WAMessage,
+} from "@whiskeysockets/baileys";
+import { Boom } from "@hapi/boom";
+import { config } from "../config";
+import { logger } from "../utils/logger";
+import { formatMoney } from "../utils/money";
+import { listProducts } from "../db/products";
+import { createOrderFromCart } from "../services/orderService";
+import { parseNativeOrder, parseTextCart, type RawOrderProduct } from "./cartParser";
+import { setMessenger } from "./registry";
+import type { Messenger } from "./types";
+
+// Baileys is chatty; keep its internal logging quiet and route real events
+// through our own logger.
+const baileysLogger = pino({ level: "silent" });
+
+const GREETINGS = new Set([
+  "hi",
+  "hello",
+  "hey",
+  "start",
+  "menu",
+  "catalogue",
+  "catalog",
+  "order",
+]);
+
+/** Convert a stored number (or full jid) into a sendable WhatsApp jid. */
+function toJid(waId: string): string {
+  if (waId.includes("@")) return waId;
+  return `${waId.replace(/^\+/, "")}@s.whatsapp.net`;
+}
+
+export async function startBaileys(): Promise<Messenger> {
+  fs.mkdirSync(config.authDir, { recursive: true });
+  const { state, saveCreds } = await useMultiFileAuthState(config.authDir);
+
+  let version: [number, number, number] | undefined;
+  try {
+    ({ version } = await fetchLatestBaileysVersion());
+  } catch {
+    logger.warn("Could not fetch latest WhatsApp version; using Baileys default");
+  }
+
+  let sock!: WASocket;
+  let ready = false;
+
+  const connect = () => {
+    sock = makeWASocket({
+      version,
+      auth: state,
+      logger: baileysLogger,
+      browser: [config.shopName, "Chrome", "1.0.0"],
+      markOnlineOnConnect: false,
+    });
+
+    sock.ev.on("creds.update", saveCreds);
+
+    sock.ev.on("connection.update", (update) => {
+      const { connection, lastDisconnect, qr } = update;
+
+      if (qr) {
+        logger.info(
+          "Scan this QR in WhatsApp → Settings → Linked Devices to connect the shop number:"
+        );
+        qrcodeTerminal.generate(qr, { small: true });
+      }
+
+      if (connection === "open") {
+        ready = true;
+        logger.info("WhatsApp connected and ready");
+      }
+
+      if (connection === "close") {
+        ready = false;
+        const statusCode = (lastDisconnect?.error as Boom | undefined)?.output
+          ?.statusCode;
+        const loggedOut = statusCode === DisconnectReason.loggedOut;
+        logger.warn({ statusCode }, "WhatsApp connection closed");
+        if (loggedOut) {
+          logger.error(
+            `Logged out. Delete the auth folder (${config.authDir}) and restart to re-link.`
+          );
+        } else {
+          setTimeout(connect, 3000);
+        }
+      }
+    });
+
+    sock.ev.on("messages.upsert", async ({ messages, type }) => {
+      if (type !== "notify") return;
+      for (const msg of messages) {
+        try {
+          await handleIncoming(sock, msg);
+        } catch (err) {
+          logger.error({ err }, "Error handling incoming WhatsApp message");
+        }
+      }
+    });
+  };
+
+  connect();
+
+  const messenger: Messenger = {
+    isReady: () => ready,
+    async sendText(waId, text) {
+      await sock.sendMessage(toJid(waId), { text });
+    },
+    async sendImage(waId, image, caption) {
+      await sock.sendMessage(toJid(waId), { image, caption });
+    },
+  };
+
+  setMessenger(messenger);
+  return messenger;
+}
+
+async function handleIncoming(sock: WASocket, msg: WAMessage): Promise<void> {
+  if (!msg.message || msg.key.fromMe) return;
+
+  const remoteJid = msg.key.remoteJid;
+  if (
+    !remoteJid ||
+    remoteJid.endsWith("@g.us") || // ignore group chats
+    remoteJid === "status@broadcast"
+  ) {
+    return;
+  }
+
+  const customerWaId = remoteJid.split("@")[0];
+  const customerName = msg.pushName ?? undefined;
+  const m = msg.message;
+
+  // 1) Native WhatsApp catalogue order (cart checkout).
+  const orderMessage = m.orderMessage;
+  if (orderMessage) {
+    const lines = await extractNativeOrder(sock, orderMessage);
+    if (lines.length > 0) {
+      await createOrderFromCart({ customerWaId, customerName, lines });
+    } else {
+      await sock.sendMessage(remoteJid, {
+        text: "Thanks! We've received your cart and a staff member will confirm it shortly.",
+      });
+      logger.warn(
+        { orderMessage },
+        "Received an order message but could not expand its items"
+      );
+    }
+    return;
+  }
+
+  // 2) Text: greeting/menu commands, or a free-text order.
+  const text = extractText(m);
+  if (text) {
+    await handleText(sock, remoteJid, customerWaId, customerName, text);
+  }
+}
+
+function extractText(m: WAMessage["message"]): string | undefined {
+  if (!m) return undefined;
+  return (
+    m.conversation ??
+    m.extendedTextMessage?.text ??
+    m.imageMessage?.caption ??
+    undefined
+  );
+}
+
+async function extractNativeOrder(
+  sock: WASocket,
+  orderMessage: NonNullable<WAMessage["message"]>["orderMessage"]
+): Promise<ReturnType<typeof parseNativeOrder>> {
+  try {
+    const orderId = orderMessage?.orderId;
+    const token = orderMessage?.token;
+    const getOrderDetails = (
+      sock as unknown as {
+        getOrderDetails?: (id: string, token: string) => Promise<unknown>;
+      }
+    ).getOrderDetails;
+
+    if (orderId && token && typeof getOrderDetails === "function") {
+      const details = (await getOrderDetails(orderId, token as unknown as string)) as {
+        products?: {
+          id?: string;
+          name?: string;
+          quantity?: number | string;
+          price?: number | string;
+          currency?: string;
+        }[];
+      };
+      const products: RawOrderProduct[] = (details?.products ?? []).map((p) => ({
+        productId: p.id,
+        name: p.name,
+        quantity: typeof p.quantity === "string" ? parseInt(p.quantity, 10) : p.quantity,
+        price1000: typeof p.price === "string" ? parseInt(p.price, 10) : p.price,
+        currency: p.currency,
+      }));
+      return parseNativeOrder(products);
+    }
+  } catch (err) {
+    logger.error({ err }, "Failed to expand native order details");
+  }
+  return [];
+}
+
+async function handleText(
+  sock: WASocket,
+  remoteJid: string,
+  customerWaId: string,
+  customerName: string | undefined,
+  text: string
+): Promise<void> {
+  const trimmed = text.trim();
+  const lower = trimmed.toLowerCase();
+
+  // Greeting / menu → send the catalogue.
+  if (GREETINGS.has(lower)) {
+    await sock.sendMessage(remoteJid, { text: catalogueText() });
+    return;
+  }
+
+  // Try to parse as a free-text order against the catalogue.
+  const lines = parseTextCart(trimmed);
+  if (lines.length > 0) {
+    await createOrderFromCart({ customerWaId, customerName, lines });
+    return;
+  }
+
+  // Fallback help.
+  await sock.sendMessage(remoteJid, {
+    text:
+      `Sorry, I didn't catch an order in that. You can:\n` +
+      `• Send *menu* to see our flavours\n` +
+      `• Order by typing e.g. *2 Vanilla, 1 Chocolate*\n` +
+      `• Or use our WhatsApp catalogue cart`,
+  });
+}
+
+function catalogueText(): string {
+  const products = listProducts();
+  if (products.length === 0) {
+    return `Our catalogue is being updated — please check back shortly!`;
+  }
+  const lines = products.map(
+    (p) =>
+      `• ${p.name} — ${formatMoney(p.price_paise)}${p.stock <= 0 ? " (sold out)" : ""}`
+  );
+  return (
+    `🍦 *${config.shopName}* — today's flavours:\n\n` +
+    lines.join("\n") +
+    `\n\nTo order, reply like: *2 ${products[0]?.name ?? "Vanilla"}, 1 ${
+      products[1]?.name ?? "Chocolate"
+    }*`
+  );
+}

@@ -1,0 +1,12 @@
+<header class="topbar">
+  <div class="brand">🍦 <%= shopName %></div>
+  <nav class="mainnav">
+    <a href="/" class="<%= path === '/' || path.startsWith('/orders') ? 'active' : '' %>">Orders</a>
+    <a href="/products" class="<%= path.startsWith('/products') ? 'active' : '' %>">Products &amp; stock</a>
+    <a href="/staff" class="<%= path.startsWith('/staff') ? 'active' : '' %>">Delivery staff</a>
+  </nav>
+  <form class="logout" method="post" action="/logout">
+    <span class="who"><%= username %></span>
+    <button type="submit" class="btn btn-ghost">Sign out</button>
+  </form>
+</header>

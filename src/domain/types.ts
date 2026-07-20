@@ -1,0 +1,108 @@
+/**
+ * Order lifecycle. Mirrors the status flow in the system spec:
+ *
+ *   Pending Payment → Paid → Preparing → (Out for Delivery | Ready for Pickup) → Completed
+ *
+ * An order can be Cancelled from any non-terminal state.
+ */
+export const ORDER_STATUS = {
+  PENDING_PAYMENT: "pending_payment",
+  PAID: "paid",
+  PREPARING: "preparing",
+  OUT_FOR_DELIVERY: "out_for_delivery",
+  READY_FOR_PICKUP: "ready_for_pickup",
+  COMPLETED: "completed",
+  CANCELLED: "cancelled",
+} as const;
+
+export type OrderStatus = (typeof ORDER_STATUS)[keyof typeof ORDER_STATUS];
+
+export const FULFILMENT_TYPE = {
+  PICKUP: "pickup",
+  DELIVERY: "delivery",
+} as const;
+
+export type FulfilmentType = (typeof FULFILMENT_TYPE)[keyof typeof FULFILMENT_TYPE];
+
+/** Human-readable labels for statuses (dashboard + customer messages). */
+export const STATUS_LABELS: Record<OrderStatus, string> = {
+  [ORDER_STATUS.PENDING_PAYMENT]: "Pending Payment",
+  [ORDER_STATUS.PAID]: "Paid",
+  [ORDER_STATUS.PREPARING]: "Preparing",
+  [ORDER_STATUS.OUT_FOR_DELIVERY]: "Out for Delivery",
+  [ORDER_STATUS.READY_FOR_PICKUP]: "Ready for Pickup",
+  [ORDER_STATUS.COMPLETED]: "Completed",
+  [ORDER_STATUS.CANCELLED]: "Cancelled",
+};
+
+export interface Product {
+  id: number;
+  sku: string;
+  name: string;
+  description: string | null;
+  price_paise: number;
+  stock: number;
+  is_active: number; // 0 | 1
+  created_at: string;
+  updated_at: string;
+}
+
+export interface Order {
+  id: number;
+  customer_wa_id: string; // WhatsApp id / phone of the customer
+  customer_name: string | null;
+  status: OrderStatus;
+  fulfilment_type: FulfilmentType | null;
+  delivery_address: string | null;
+  delivery_staff_id: number | null;
+  total_paise: number;
+  note: string | null;
+  created_at: string;
+  updated_at: string;
+  paid_at: string | null;
+  completed_at: string | null;
+}
+
+export interface OrderItem {
+  id: number;
+  order_id: number;
+  product_id: number | null;
+  product_name: string; // snapshot at time of order
+  unit_price_paise: number;
+  quantity: number;
+  line_total_paise: number;
+}
+
+export interface OrderWithItems extends Order {
+  items: OrderItem[];
+  delivery_staff_name?: string | null;
+}
+
+export interface DashboardUser {
+  id: number;
+  username: string;
+  password_hash: string;
+  created_at: string;
+}
+
+export interface DeliveryStaff {
+  id: number;
+  name: string;
+  phone: string | null;
+  is_active: number;
+  created_at: string;
+}
+
+/** A single line parsed out of an incoming WhatsApp cart/order message. */
+export interface ParsedCartLine {
+  /** Matched product SKU or id reference from the catalogue, if resolvable. */
+  productRef?: string;
+  name: string;
+  quantity: number;
+  unitPricePaise?: number;
+}
+
+export interface ParsedCart {
+  lines: ParsedCartLine[];
+  note?: string;
+}

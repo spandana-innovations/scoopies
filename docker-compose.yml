@@ -1,0 +1,14 @@
+services:
+  scoopies:
+    build: .
+    container_name: scoopies
+    restart: unless-stopped
+    env_file: .env
+    ports:
+      - "8080:8080"
+    volumes:
+      # Persist the database and the WhatsApp session across restarts / rebuilds.
+      - ./data:/app/data
+      - ./auth_state:/app/auth_state
+    # The QR code for linking WhatsApp is printed to the logs on first run:
+    #   docker compose logs -f scoopies

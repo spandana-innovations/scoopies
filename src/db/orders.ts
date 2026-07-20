@@ -1,0 +1,185 @@
+import { getDb } from "./index";
+import {
+  ORDER_STATUS,
+  type FulfilmentType,
+  type Order,
+  type OrderItem,
+  type OrderStatus,
+  type OrderWithItems,
+} from "../domain/types";
+
+interface NewOrderItem {
+  product_id: number | null;
+  product_name: string;
+  unit_price_paise: number;
+  quantity: number;
+}
+
+export function createOrder(input: {
+  customer_wa_id: string;
+  customer_name?: string | null;
+  items: NewOrderItem[];
+  note?: string | null;
+}): OrderWithItems {
+  const db = getDb();
+
+  const insertOrder = db.prepare(
+    `INSERT INTO orders (customer_wa_id, customer_name, status, total_paise, note)
+     VALUES (@customer_wa_id, @customer_name, @status, 0, @note)`
+  );
+  const insertItem = db.prepare(
+    `INSERT INTO order_items
+       (order_id, product_id, product_name, unit_price_paise, quantity, line_total_paise)
+     VALUES (@order_id, @product_id, @product_name, @unit_price_paise, @quantity, @line_total_paise)`
+  );
+
+  const tx = db.transaction(() => {
+    const info = insertOrder.run({
+      customer_wa_id: input.customer_wa_id,
+      customer_name: input.customer_name ?? null,
+      status: ORDER_STATUS.PENDING_PAYMENT,
+      note: input.note ?? null,
+    });
+    const orderId = Number(info.lastInsertRowid);
+
+    let total = 0;
+    for (const item of input.items) {
+      const lineTotal = item.unit_price_paise * item.quantity;
+      total += lineTotal;
+      insertItem.run({
+        order_id: orderId,
+        product_id: item.product_id,
+        product_name: item.product_name,
+        unit_price_paise: item.unit_price_paise,
+        quantity: item.quantity,
+        line_total_paise: lineTotal,
+      });
+    }
+
+    db.prepare(
+      "UPDATE orders SET total_paise = ?, updated_at = datetime('now') WHERE id = ?"
+    ).run(total, orderId);
+
+    return orderId;
+  });
+
+  const orderId = tx();
+  return getOrderWithItems(orderId)!;
+}
+
+export function getOrder(id: number): Order | undefined {
+  return getDb().prepare("SELECT * FROM orders WHERE id = ?").get(id) as
+    | Order
+    | undefined;
+}
+
+export function getOrderItems(orderId: number): OrderItem[] {
+  return getDb()
+    .prepare("SELECT * FROM order_items WHERE order_id = ? ORDER BY id")
+    .all(orderId) as OrderItem[];
+}
+
+export function getOrderWithItems(id: number): OrderWithItems | undefined {
+  const order = getDb()
+    .prepare(
+      `SELECT o.*, ds.name AS delivery_staff_name
+       FROM orders o
+       LEFT JOIN delivery_staff ds ON ds.id = o.delivery_staff_id
+       WHERE o.id = ?`
+    )
+    .get(id) as (Order & { delivery_staff_name: string | null }) | undefined;
+  if (!order) return undefined;
+  return { ...order, items: getOrderItems(id) };
+}
+
+export function listOrders(filter?: {
+  status?: OrderStatus | OrderStatus[];
+  limit?: number;
+}): OrderWithItems[] {
+  const db = getDb();
+  const clauses: string[] = [];
+  const params: unknown[] = [];
+
+  if (filter?.status) {
+    const statuses = Array.isArray(filter.status) ? filter.status : [filter.status];
+    clauses.push(`o.status IN (${statuses.map(() => "?").join(",")})`);
+    params.push(...statuses);
+  }
+
+  const where = clauses.length ? `WHERE ${clauses.join(" AND ")}` : "";
+  const limit = filter?.limit ? `LIMIT ${filter.limit}` : "";
+
+  const orders = db
+    .prepare(
+      `SELECT o.*, ds.name AS delivery_staff_name
+       FROM orders o
+       LEFT JOIN delivery_staff ds ON ds.id = o.delivery_staff_id
+       ${where}
+       ORDER BY o.created_at DESC
+       ${limit}`
+    )
+    .all(...params) as (Order & { delivery_staff_name: string | null })[];
+
+  return orders.map((o) => ({ ...o, items: getOrderItems(o.id) }));
+}
+
+export function updateOrderStatus(
+  id: number,
+  status: OrderStatus,
+  extra?: { paid?: boolean; completed?: boolean }
+): void {
+  const db = getDb();
+  db.prepare(
+    `UPDATE orders SET
+       status = @status,
+       paid_at = CASE WHEN @setPaid = 1 THEN datetime('now') ELSE paid_at END,
+       completed_at = CASE WHEN @setCompleted = 1 THEN datetime('now') ELSE completed_at END,
+       updated_at = datetime('now')
+     WHERE id = @id`
+  ).run({
+    id,
+    status,
+    setPaid: extra?.paid ? 1 : 0,
+    setCompleted: extra?.completed ? 1 : 0,
+  });
+}
+
+export function setFulfilment(
+  id: number,
+  fulfilment: FulfilmentType,
+  opts?: { deliveryAddress?: string | null; deliveryStaffId?: number | null }
+): void {
+  getDb()
+    .prepare(
+      `UPDATE orders SET
+         fulfilment_type = @fulfilment,
+         delivery_address = @deliveryAddress,
+         delivery_staff_id = @deliveryStaffId,
+         updated_at = datetime('now')
+       WHERE id = @id`
+    )
+    .run({
+      id,
+      fulfilment,
+      deliveryAddress: opts?.deliveryAddress ?? null,
+      deliveryStaffId: opts?.deliveryStaffId ?? null,
+    });
+}
+
+export function assignDeliveryStaff(id: number, staffId: number | null): void {
+  getDb()
+    .prepare(
+      "UPDATE orders SET delivery_staff_id = ?, updated_at = datetime('now') WHERE id = ?"
+    )
+    .run(staffId, id);
+}
+
+/** Simple dashboard counters. */
+export function orderCounts(): Record<string, number> {
+  const rows = getDb()
+    .prepare("SELECT status, COUNT(*) AS n FROM orders GROUP BY status")
+    .all() as { status: string; n: number }[];
+  const counts: Record<string, number> = {};
+  for (const r of rows) counts[r.status] = r.n;
+  return counts;
+}
