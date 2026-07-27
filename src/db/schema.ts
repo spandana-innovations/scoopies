@@ -57,6 +57,8 @@ export function migrate(db: Database.Database): void {
       id            INTEGER PRIMARY KEY AUTOINCREMENT,
       username      TEXT    NOT NULL UNIQUE,
       password_hash TEXT    NOT NULL,
+      role          TEXT    NOT NULL DEFAULT 'staff',
+      is_active     INTEGER NOT NULL DEFAULT 1,
       created_at    TEXT    NOT NULL DEFAULT (datetime('now'))
     );
 
@@ -73,4 +75,21 @@ export function migrate(db: Database.Database): void {
       value TEXT NOT NULL
     );
   `);
+
+  // Additive migrations for databases created before these columns existed
+  // (the CREATE TABLE above only applies to brand-new databases).
+  ensureColumn(db, "dashboard_users", "role", "TEXT NOT NULL DEFAULT 'staff'");
+  ensureColumn(db, "dashboard_users", "is_active", "INTEGER NOT NULL DEFAULT 1");
+}
+
+/** Adds a column to a table if it does not already exist (idempotent). */
+function ensureColumn(
+  db: Database.Database,
+  table: string,
+  column: string,
+  ddl: string
+): void {
+  const cols = db.prepare(`PRAGMA table_info(${table})`).all() as { name: string }[];
+  if (cols.some((c) => c.name === column)) return;
+  db.exec(`ALTER TABLE ${table} ADD COLUMN ${column} ${ddl}`);
 }

@@ -34,7 +34,7 @@ export const config = {
   adminPassword: optional("ADMIN_PASSWORD", "admin"),
 
   // Shop
-  shopName: optional("SHOP_NAME", "Scoopies Ice Cream"),
+  shopName: optional("SHOP_NAME", "Scoopie's"),
   currencySymbol: optional("CURRENCY_SYMBOL", "₹"),
 
   // UPI

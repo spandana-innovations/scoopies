@@ -13,6 +13,7 @@ import { config } from "../config";
 import { logger } from "../utils/logger";
 import { formatMoney } from "../utils/money";
 import { listProducts } from "../db/products";
+import { shopName } from "../services/settings";
 import { createOrderFromCart } from "../services/orderService";
 import { parseNativeOrder, parseTextCart, type RawOrderProduct } from "./cartParser";
 import { setMessenger } from "./registry";
@@ -255,7 +256,7 @@ function catalogueText(): string {
       `• ${p.name} — ${formatMoney(p.price_paise)}${p.stock <= 0 ? " (sold out)" : ""}`
   );
   return (
-    `🍦 *${config.shopName}* — today's flavours:\n\n` +
+    `🍦 *${shopName()}* — today's flavours:\n\n` +
     lines.join("\n") +
     `\n\nTo order, reply like: *2 ${products[0]?.name ?? "Vanilla"}, 1 ${
       products[1]?.name ?? "Chocolate"

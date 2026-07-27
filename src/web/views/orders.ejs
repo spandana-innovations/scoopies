@@ -1,7 +1,16 @@
 <%- include('partials/head') %>
 <%- include('partials/nav') %>
 <main class="container">
-  <h1>Orders</h1>
+  <div class="eyebrow">Live orders</div>
+  <h1>Order board</h1>
+  <p class="sub">Everything coming in from WhatsApp, in one scoop.</p>
+
+  <div class="stats">
+    <div class="stat s-pink"><div class="n"><%= counts.pending_payment || 0 %></div><div class="l">Pending payment</div></div>
+    <div class="stat s-mint"><div class="n"><%= counts.paid || 0 %></div><div class="l">Paid</div></div>
+    <div class="stat s-lemon"><div class="n"><%= (counts.preparing||0)+(counts.ready_for_pickup||0)+(counts.out_for_delivery||0) %></div><div class="l">In progress</div></div>
+    <div class="stat s-sky"><div class="n"><%= counts.completed || 0 %></div><div class="l">Completed</div></div>
+  </div>
 
   <div class="filterbar">
     <a class="chip <%= filter === 'active' ? 'chip-on' : '' %>" href="/?status=active">Active</a>

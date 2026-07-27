@@ -1,0 +1,44 @@
+<%- include('partials/head') %>
+<%- include('partials/nav') %>
+<main class="container">
+  <%- include('partials/settings-nav') %>
+  <%- include('partials/flash') %>
+
+  <section class="panel" style="max-width: 620px;">
+    <h2>🏪 Shop settings</h2>
+    <p class="hint">These apply instantly — no redeploy needed. Set your <strong>UPI VPA</strong> here to start sending payment QR codes to customers.</p>
+    <form method="post" action="/settings/shop" class="stack">
+      <input type="hidden" name="_csrf" value="<%= csrfToken %>" />
+
+      <label>Shop name
+        <input name="shop_name" value="<%= values.shop_name %>" required />
+      </label>
+
+      <div class="row" style="gap:.85rem; margin-bottom:0;">
+        <label style="flex:1;">UPI VPA (your UPI ID)
+          <input name="upi_vpa" value="<%= values.upi_vpa %>" placeholder="yourshop@okhdfcbank" />
+        </label>
+        <label style="flex:1;">UPI payee name
+          <input name="upi_payee_name" value="<%= values.upi_payee_name %>" placeholder="Scoopie's" />
+        </label>
+      </div>
+      <p class="muted" style="margin-top:-.2rem;">Leave UPI VPA blank to send customers a text order summary instead of a QR.</p>
+
+      <div class="row" style="gap:.85rem; margin-bottom:0;">
+        <label style="width:120px;">Currency symbol
+          <input name="currency_symbol" value="<%= values.currency_symbol %>" />
+        </label>
+        <label style="flex:1;">Low-stock alert threshold
+          <input name="low_stock_threshold" type="number" min="0" value="<%= values.low_stock_threshold %>" />
+        </label>
+      </div>
+
+      <label>Owner WhatsApp for low-stock alerts <span class="muted">(optional, e.g. 919812345678)</span>
+        <input name="owner_whatsapp" value="<%= values.owner_whatsapp %>" placeholder="leave blank to disable" />
+      </label>
+
+      <button class="btn btn-primary">Save settings</button>
+    </form>
+  </section>
+</main>
+<%- include('partials/foot') %>

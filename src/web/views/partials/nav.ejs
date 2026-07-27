@@ -1,18 +1,26 @@
 <header class="topbar">
-  <div class="brand">🍦 <%= shopName %></div>
+  <a class="brand" href="/">
+    <img class="brand-mascot" src="/brand/mascot.png" alt="" />
+    <span class="brand-word"><%= shopName %></span>
+  </a>
   <nav class="mainnav">
     <a href="/" class="<%= path === '/' || path.startsWith('/orders') ? 'active' : '' %>">Orders</a>
-    <a href="/products" class="<%= path.startsWith('/products') ? 'active' : '' %>">Products &amp; stock</a>
-    <a href="/staff" class="<%= path.startsWith('/staff') ? 'active' : '' %>">Delivery staff</a>
+    <a href="/products" class="<%= path.startsWith('/products') ? 'active' : '' %>">Products</a>
+    <a href="/staff" class="<%= path.startsWith('/staff') ? 'active' : '' %>">Delivery</a>
+    <% if (typeof isAdmin !== 'undefined' && isAdmin) { %>
+      <a href="/settings/users" class="<%= path.startsWith('/settings') ? 'active' : '' %>">Settings</a>
+    <% } %>
     <a href="/account" class="<%= path.startsWith('/account') ? 'active' : '' %>">Account</a>
   </nav>
-  <span class="wa-status <%= typeof whatsappReady !== 'undefined' && whatsappReady ? 'wa-on' : 'wa-off' %>"
-        title="<%= typeof whatsappReady !== 'undefined' && whatsappReady ? 'WhatsApp connected' : 'WhatsApp not linked' %>">
-    <span class="dot"></span> WhatsApp
-  </span>
-  <form class="logout" method="post" action="/logout">
-    <input type="hidden" name="_csrf" value="<%= csrfToken %>" />
-    <span class="who"><%= username %></span>
-    <button type="submit" class="btn btn-ghost">Sign out</button>
-  </form>
+  <div class="topbar-right">
+    <span class="wa-status <%= typeof whatsappReady !== 'undefined' && whatsappReady ? 'wa-on' : 'wa-off' %>"
+          title="<%= typeof whatsappReady !== 'undefined' && whatsappReady ? 'WhatsApp connected' : 'WhatsApp not linked' %>">
+      <span class="dot"></span> WhatsApp
+    </span>
+    <form class="logout" method="post" action="/logout">
+      <input type="hidden" name="_csrf" value="<%= csrfToken %>" />
+      <span class="who"><%= username %><% if (typeof role !== 'undefined' && role) { %><small><%= role %></small><% } %></span>
+      <button type="submit" class="btn btn-ghost btn-sm">Sign out</button>
+    </form>
+  </div>
 </header>

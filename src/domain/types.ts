@@ -78,10 +78,14 @@ export interface OrderWithItems extends Order {
   delivery_staff_name?: string | null;
 }
 
+export type UserRole = "admin" | "staff";
+
 export interface DashboardUser {
   id: number;
   username: string;
   password_hash: string;
+  role: UserRole;
+  is_active: number; // 0 | 1
   created_at: string;
 }
 

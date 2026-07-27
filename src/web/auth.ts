@@ -10,6 +10,21 @@ export function requireAuth(req: Request, res: Response, next: NextFunction): vo
   res.redirect("/login");
 }
 
+export function requireAdmin(req: Request, res: Response, next: NextFunction): void {
+  if (!req.session.userId) {
+    res.redirect("/login");
+    return;
+  }
+  if (req.session.role !== "admin") {
+    res.status(403).render("error", {
+      title: "Admins only",
+      message: "You need an admin account to view this page.",
+    });
+    return;
+  }
+  next();
+}
+
 export const authRouter = Router();
 
 authRouter.get("/login", (req, res) => {
@@ -34,10 +49,16 @@ authRouter.post("/login", (req, res) => {
     res.redirect("/login");
     return;
   }
+  if (!user.is_active) {
+    req.session.flash = { type: "error", message: "This account has been deactivated." };
+    res.redirect("/login");
+    return;
+  }
 
   req.session.userId = user.id;
   req.session.username = user.username;
-  logger.info({ username: user.username }, "Dashboard login");
+  req.session.role = user.role;
+  logger.info({ username: user.username, role: user.role }, "Dashboard login");
   res.redirect("/");
 });
 

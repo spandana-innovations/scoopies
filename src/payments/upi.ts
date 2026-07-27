@@ -1,6 +1,6 @@
 import QRCode from "qrcode";
-import { config } from "../config";
 import { paiseToAmountString } from "../utils/money";
+import { upiVpa, upiPayeeName } from "../services/settings";
 
 /**
  * Builds a UPI deep-link (the "upi://pay" intent) that any UPI app — GPay,
@@ -16,13 +16,14 @@ export function buildUpiUri(params: {
   note?: string;
   reference?: string;
 }): string {
-  if (!config.upiVpa) {
-    throw new Error("UPI_VPA is not configured — cannot generate a payment QR.");
+  const vpa = upiVpa();
+  if (!vpa) {
+    throw new Error("UPI VPA is not configured — cannot generate a payment QR.");
   }
 
   const query = new URLSearchParams({
-    pa: config.upiVpa,
-    pn: config.upiPayeeName,
+    pa: vpa,
+    pn: upiPayeeName(),
     am: paiseToAmountString(params.amountPaise),
     cu: "INR",
   });

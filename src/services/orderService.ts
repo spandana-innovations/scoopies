@@ -1,6 +1,6 @@
-import { config } from "../config";
 import { logger } from "../utils/logger";
 import { formatMoney } from "../utils/money";
+import * as settings from "./settings";
 import {
   ORDER_STATUS,
   FULFILMENT_TYPE,
@@ -76,7 +76,7 @@ export async function sendPaymentRequest(order: OrderWithItems): Promise<void> {
   const messenger = getMessenger();
   const summary = formatOrderSummary(order);
 
-  if (!config.upiVpa) {
+  if (!settings.upiVpa()) {
     // No UPI configured yet — send the summary as text so nothing silently fails.
     await messenger.sendText(
       order.customer_wa_id,
@@ -88,7 +88,7 @@ export async function sendPaymentRequest(order: OrderWithItems): Promise<void> {
 
   const { png } = await buildUpiQrPng({
     amountPaise: order.total_paise,
-    note: `${config.shopName} order #${order.id}`,
+    note: `${settings.shopName()} order #${order.id}`,
     reference: `ORDER${order.id}`,
   });
 
@@ -208,7 +208,7 @@ function requireOrder(orderId: number): OrderWithItems {
 async function notifyStatus(orderId: number, status: OrderStatus): Promise<void> {
   const message = customerNotification(status, {
     orderId,
-    shopName: config.shopName,
+    shopName: settings.shopName(),
   });
   if (!message) return;
   const order = ordersRepo.getOrder(orderId);
@@ -221,13 +221,14 @@ async function notifyStatus(orderId: number, status: OrderStatus): Promise<void>
 }
 
 async function checkLowStock(order: OrderWithItems): Promise<void> {
-  if (!config.ownerWhatsapp) return;
+  const owner = settings.ownerWhatsapp();
+  if (!owner) return;
 
   const alerts: string[] = [];
   for (const item of order.items) {
     if (item.product_id == null) continue;
     const product = productsRepo.getProduct(item.product_id);
-    if (product && product.stock <= config.lowStockThreshold) {
+    if (product && product.stock <= settings.lowStockThreshold()) {
       alerts.push(`• ${product.name}: ${product.stock} left`);
     }
   }
@@ -235,7 +236,7 @@ async function checkLowStock(order: OrderWithItems): Promise<void> {
 
   const text = `⚠️ Low stock alert:\n${alerts.join("\n")}`;
   try {
-    await getMessenger().sendText(config.ownerWhatsapp, text);
+    await getMessenger().sendText(owner, text);
   } catch (err) {
     logger.error({ err }, "Failed to send low-stock alert");
   }
@@ -247,7 +248,7 @@ export function formatOrderSummary(order: OrderWithItems): string {
       `${item.quantity} × ${item.product_name} — ${formatMoney(item.line_total_paise)}`
   );
   return (
-    `🧾 *${config.shopName}* — Order #${order.id}\n` +
+    `🧾 *${settings.shopName()}* — Order #${order.id}\n` +
     lines.join("\n") +
     `\n────────────────\n*Total: ${formatMoney(order.total_paise)}*`
   );

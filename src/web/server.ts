@@ -5,7 +5,15 @@ import { config } from "../config";
 import { logger } from "../utils/logger";
 import { formatMoney } from "../utils/money";
 import { STATUS_LABELS } from "../domain/status";
-import { countUsers, createUser } from "../db/users";
+import {
+  countUsers,
+  createUser,
+  countActiveAdmins,
+  getUserByUsername,
+  listUsers,
+  setUserRole,
+} from "../db/users";
+import * as settings from "../services/settings";
 import { getMessenger } from "../whatsapp/registry";
 import { authRouter } from "./auth";
 import { csrf } from "./csrf";
@@ -13,15 +21,30 @@ import { ordersRouter } from "./routes/orders";
 import { productsRouter } from "./routes/products";
 import { staffRouter } from "./routes/staff";
 import { accountRouter } from "./routes/account";
+import { settingsRouter } from "./routes/settings";
 
-/** Creates the initial admin user from env if no dashboard users exist. */
+/**
+ * Ensures there is at least one admin. On a fresh database this creates the
+ * initial admin from env. On an existing database that predates roles (all
+ * users defaulted to 'staff' by the migration), it promotes the configured
+ * admin — or the earliest user — so the dashboard is never left without an admin.
+ */
 function ensureAdminUser(): void {
-  if (countUsers() > 0) return;
-  createUser(config.adminUsername, config.adminPassword);
-  logger.warn(
-    { username: config.adminUsername },
-    "Created initial dashboard admin user from env. Change the password after first login."
-  );
+  if (countUsers() === 0) {
+    createUser(config.adminUsername, config.adminPassword, "admin");
+    logger.warn(
+      { username: config.adminUsername },
+      "Created initial dashboard admin user from env. Change the password after first login."
+    );
+    return;
+  }
+  if (countActiveAdmins() === 0) {
+    const promote = getUserByUsername(config.adminUsername) ?? listUsers()[0];
+    if (promote) {
+      setUserRole(promote.id, "admin");
+      logger.warn({ username: promote.username }, "Promoted existing user to admin");
+    }
+  }
 }
 
 export function createServer(): express.Express {
@@ -58,9 +81,11 @@ export function createServer(): express.Express {
 
   // View locals available to every template.
   app.use((req, res, next) => {
-    res.locals.shopName = config.shopName;
-    res.locals.currency = config.currencySymbol;
+    res.locals.shopName = settings.shopName();
+    res.locals.currency = settings.currencySymbol();
     res.locals.username = req.session.username;
+    res.locals.role = req.session.role;
+    res.locals.isAdmin = req.session.role === "admin";
     res.locals.whatsappReady = getMessenger().isReady();
     res.locals.formatMoney = formatMoney;
     res.locals.statusLabel = (s: string) =>
@@ -74,6 +99,7 @@ export function createServer(): express.Express {
   app.use(productsRouter);
   app.use(staffRouter);
   app.use(accountRouter);
+  app.use(settingsRouter);
 
   // 404
   app.use((req, res) => {

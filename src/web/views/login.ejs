@@ -1,17 +1,23 @@
 <%- include('partials/head') %>
 <div class="login-wrap">
-  <form class="login-card" method="post" action="/login">
-    <input type="hidden" name="_csrf" value="<%= csrfToken %>" />
-    <div class="login-brand">🍦 <%= shopName %></div>
-    <p class="login-sub">Staff dashboard</p>
-    <%- include('partials/flash') %>
-    <label>Username
-      <input type="text" name="username" autocomplete="username" autofocus required />
-    </label>
-    <label>Password
-      <input type="password" name="password" autocomplete="current-password" required />
-    </label>
-    <button type="submit" class="btn btn-primary btn-block">Sign in</button>
-  </form>
+  <aside class="login-hero">
+    <img src="/brand/mascot.png" alt="<%= shopName %> mascot" />
+    <p class="tag">The Ideal Ice Cream<br />for All Occasions</p>
+  </aside>
+  <main class="login-panel">
+    <form class="login-card" method="post" action="/login">
+      <input type="hidden" name="_csrf" value="<%= csrfToken %>" />
+      <img class="logo-h" src="/brand/logo.png" alt="<%= shopName %>" />
+      <p class="login-sub">Staff Dashboard</p>
+      <%- include('partials/flash') %>
+      <label>Username
+        <input type="text" name="username" autocomplete="username" autofocus required />
+      </label>
+      <label>Password
+        <input type="password" name="password" autocomplete="current-password" required />
+      </label>
+      <button type="submit" class="btn btn-primary btn-block">Sign in 🍦</button>
+    </form>
+  </main>
 </div>
 <%- include('partials/foot') %>

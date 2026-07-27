@@ -1,4 +1,4 @@
-import { config } from "../config";
+import { currencySymbol } from "../services/settings";
 
 /**
  * All money is stored and handled as integer paise (1 rupee = 100 paise) to
@@ -20,7 +20,7 @@ export function formatMoney(paise: number): string {
   const rupees = paise / 100;
   const hasPaise = paise % 100 !== 0;
   const body = hasPaise ? rupees.toFixed(2) : rupees.toFixed(0);
-  return `${config.currencySymbol}${body}`;
+  return `${currencySymbol()}${body}`;
 }
 
 /** Parse a rupee value (number or string like "125" / "125.50") into paise. */
