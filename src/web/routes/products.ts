@@ -3,7 +3,7 @@ import { requireAuth } from "../auth";
 import { rupeesToPaise } from "../../utils/money";
 import { logger } from "../../utils/logger";
 import {
-  listProducts,
+  listProductGroups,
   createProduct,
   updateProduct,
   adjustStock,
@@ -15,16 +15,22 @@ productsRouter.use(requireAuth);
 productsRouter.get("/products", (req, res) => {
   const flash = req.session.flash;
   req.session.flash = undefined;
+  const groups = listProductGroups(true);
+  const total = groups.reduce((n, g) => n + g.items.length, 0);
   res.render("products", {
     title: "Products & stock",
-    products: listProducts(true),
+    groups,
+    total,
     flash,
   });
 });
 
 productsRouter.post("/products", (req, res) => {
   try {
-    const { sku, name, price, stock, description } = req.body as Record<string, string>;
+    const { sku, name, price, stock, description, category } = req.body as Record<
+      string,
+      string
+    >;
     if (!sku || !name || !price) {
       throw new Error("SKU, name and price are required.");
     }
@@ -34,6 +40,7 @@ productsRouter.post("/products", (req, res) => {
       description: description?.trim() || null,
       price_paise: rupeesToPaise(price),
       stock: stock ? parseInt(stock, 10) : 0,
+      category: category?.trim() || "Other",
     });
     req.session.flash = { type: "success", message: `Added ${name}.` };
   } catch (err) {

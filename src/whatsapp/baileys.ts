@@ -12,7 +12,7 @@ import { Boom } from "@hapi/boom";
 import { config } from "../config";
 import { logger } from "../utils/logger";
 import { formatMoney } from "../utils/money";
-import { listProducts } from "../db/products";
+import { listProductGroups } from "../db/products";
 import { shopName } from "../services/settings";
 import { createOrderFromCart } from "../services/orderService";
 import { parseNativeOrder, parseTextCart, type RawOrderProduct } from "./cartParser";
@@ -223,13 +223,15 @@ async function handleText(
   const trimmed = text.trim();
   const lower = trimmed.toLowerCase();
 
-  // Greeting / menu → send the catalogue.
+  // Greeting / menu → send the catalogue (split across messages).
   if (GREETINGS.has(lower)) {
-    await sock.sendMessage(remoteJid, { text: catalogueText() });
+    for (const msg of menuMessages()) {
+      await sock.sendMessage(remoteJid, { text: msg });
+    }
     return;
   }
 
-  // Try to parse as a free-text order against the catalogue.
+  // Try to parse as a free-text / item-number order against the catalogue.
   const lines = parseTextCart(trimmed);
   if (lines.length > 0) {
     await createOrderFromCart({ customerWaId, customerName, lines });
@@ -240,26 +242,45 @@ async function handleText(
   await sock.sendMessage(remoteJid, {
     text:
       `Sorry, I didn't catch an order in that. You can:\n` +
-      `• Send *menu* to see our flavours\n` +
-      `• Order by typing e.g. *2 Vanilla, 1 Chocolate*\n` +
-      `• Or use our WhatsApp catalogue cart`,
+      `• Send *menu* to see our items with numbers\n` +
+      `• Order by number, e.g. *item 2 x 5, item 34 x 3*\n` +
+      `• Or by name, e.g. *2 Vanilla Konero, 1 Cassata Slice*`,
   });
 }
 
-function catalogueText(): string {
-  const products = listProducts();
-  if (products.length === 0) {
-    return `Our catalogue is being updated — please check back shortly!`;
+/**
+ * Builds the customer-facing menu, grouped by category and numbered by item
+ * number. 100+ items won't fit in a single WhatsApp message, so this returns a
+ * list of message-sized chunks (kept under ~3500 chars, split on group edges).
+ */
+function menuMessages(): string[] {
+  const groups = listProductGroups();
+  if (groups.length === 0) {
+    return ["Our menu is being updated — please check back shortly! 🍦"];
   }
-  const lines = products.map(
-    (p) =>
-      `• ${p.name} — ${formatMoney(p.price_paise)}${p.stock <= 0 ? " (sold out)" : ""}`
-  );
-  return (
-    `🍦 *${shopName()}* — today's flavours:\n\n` +
-    lines.join("\n") +
-    `\n\nTo order, reply like: *2 ${products[0]?.name ?? "Vanilla"}, 1 ${
-      products[1]?.name ?? "Chocolate"
-    }*`
-  );
+
+  const header =
+    `🍦 *${shopName()}* — Menu\n` +
+    `To order, reply with item numbers, e.g. *item 2 x 5, item 34 x 3*\n`;
+
+  const chunks: string[] = [];
+  let buf = header;
+
+  for (const g of groups) {
+    let section = `\n*${g.category}*\n`;
+    for (const p of g.items) {
+      const sold = p.stock <= 0 ? " _(sold out)_" : "";
+      section += `${p.item_number ?? "•"}. ${p.name} — ${formatMoney(
+        p.price_paise
+      )}${sold}\n`;
+    }
+    if (buf.length + section.length > 3500) {
+      chunks.push(buf.trimEnd());
+      buf = section;
+    } else {
+      buf += section;
+    }
+  }
+  if (buf.trim()) chunks.push(buf.trimEnd());
+  return chunks;
 }

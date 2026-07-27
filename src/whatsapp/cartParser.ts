@@ -1,6 +1,8 @@
-import { listProducts } from "../db/products";
+import { listProducts, getProductByItemNumber } from "../db/products";
 import type { Product } from "../domain/types";
 import type { IncomingOrder } from "./types";
+
+type CartLine = IncomingOrder["lines"][number];
 
 /**
  * WhatsApp delivers a native catalogue cart as an "order" message. Depending on
@@ -49,12 +51,40 @@ export function parseTextCart(text: string): IncomingOrder["lines"] {
     .map((c) => c.trim())
     .filter(Boolean);
 
-  const lines: IncomingOrder["lines"] = [];
+  const lines: CartLine[] = [];
   for (const chunk of chunks) {
-    const match = matchChunk(chunk, catalogue);
-    if (match) lines.push(match);
+    // Prefer explicit item-number orders like "item 2 x 5" / "#34 x3".
+    const byItem = matchItemNumber(chunk);
+    if (byItem) {
+      lines.push(byItem);
+      continue;
+    }
+    const byName = matchChunk(chunk, catalogue);
+    if (byName) lines.push(byName);
   }
   return lines;
+}
+
+/**
+ * Matches "order by item number" phrasing: `item 2 x 5`, `itm 2 x5`, `#34 x 3`,
+ * `no. 7`, `item 12` (qty defaults to 1). Requires an item/#/no prefix so it is
+ * never confused with quantity-first name orders like "2 Vanilla".
+ */
+function matchItemNumber(chunk: string): CartLine | null {
+  const m = chunk
+    .toLowerCase()
+    .match(/^(?:item|itm|no\.?|#)\s*(\d+)\s*(?:[x*×]\s*(\d+))?$/);
+  if (!m) return null;
+  const itemNo = parseInt(m[1], 10);
+  const qty = m[2] ? parseInt(m[2], 10) : 1;
+  const product = getProductByItemNumber(itemNo);
+  if (!product || product.is_active !== 1) return null;
+  return {
+    productRef: product.sku,
+    name: product.name,
+    quantity: qty > 0 ? qty : 1,
+    unitPricePaise: product.price_paise,
+  };
 }
 
 function matchChunk(

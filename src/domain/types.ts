@@ -43,8 +43,17 @@ export interface Product {
   price_paise: number;
   stock: number;
   is_active: number; // 0 | 1
+  category: string;
+  sort_order: number;
+  item_number: number | null;
+  image_url: string | null;
   created_at: string;
   updated_at: string;
+}
+
+export interface ProductGroup {
+  category: string;
+  items: Product[];
 }
 
 export interface Order {

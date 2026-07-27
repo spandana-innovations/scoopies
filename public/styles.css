@@ -229,6 +229,14 @@ input:focus, select:focus, textarea:focus { outline: none; border-color: var(--p
 .inline-form { display: inline-flex; gap: .35rem; align-items: center; flex-wrap: wrap; }
 .inline-form input { margin: 0; }
 .w-sm { width: 5.5rem; } .w-xs { width: 3.8rem; }
+.w-name { width: 100%; min-width: 190px; }
+.itemno { display: inline-flex; align-items: center; justify-content: center; min-width: 1.9rem; height: 1.9rem;
+  padding: 0 .4rem; border-radius: 999px; background: var(--ink); color: #fff; font-family: var(--font-head);
+  font-weight: 700; font-size: .82rem; }
+.pthumb { width: 42px; height: 42px; border-radius: 10px; object-fit: cover; background: var(--cream-deep);
+  display: inline-flex; align-items: center; justify-content: center; }
+.pthumb-empty { font-size: 1.1rem; border: 1.5px dashed var(--line-strong); }
+.grid-table td:first-child, .grid-table th:first-child { white-space: nowrap; }
 
 /* ─── Login ───────────────────────────────────────────────────────────── */
 .login-wrap { min-height: 100vh; display: grid; grid-template-columns: 1.1fr .9fr; }

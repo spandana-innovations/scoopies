@@ -80,6 +80,15 @@ export function migrate(db: Database.Database): void {
   // (the CREATE TABLE above only applies to brand-new databases).
   ensureColumn(db, "dashboard_users", "role", "TEXT NOT NULL DEFAULT 'staff'");
   ensureColumn(db, "dashboard_users", "is_active", "INTEGER NOT NULL DEFAULT 1");
+
+  // Product grouping, menu ordering, item numbers and images.
+  ensureColumn(db, "products", "category", "TEXT NOT NULL DEFAULT 'Other'");
+  ensureColumn(db, "products", "sort_order", "INTEGER NOT NULL DEFAULT 0");
+  ensureColumn(db, "products", "item_number", "INTEGER");
+  ensureColumn(db, "products", "image_url", "TEXT");
+  db.exec(
+    "CREATE UNIQUE INDEX IF NOT EXISTS idx_products_item_number ON products(item_number) WHERE item_number IS NOT NULL"
+  );
 }
 
 /** Adds a column to a table if it does not already exist (idempotent). */
