@@ -1,4 +1,3 @@
-<!-- Pipeline smoke test: 2026-07-27 — verifying auto-deploy end to end. -->
 # Auto-deploy (pull-based CI/CD)
 
 A small systemd timer on the VPS polls the checked-out branch every 2 minutes.
