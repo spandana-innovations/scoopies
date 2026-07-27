@@ -80,7 +80,7 @@ export async function sendPaymentRequest(order: OrderWithItems): Promise<void> {
     // No UPI configured yet — send the summary as text so nothing silently fails.
     await messenger.sendText(
       order.customer_wa_id,
-      `${summary}\n\n(Payment setup is pending — our staff will share payment details shortly.)`
+      `${summary}\n\nOur team will share payment details shortly, and we'll confirm your order once payment is received. 🍦`
     );
     logger.warn({ orderId: order.id }, "UPI not configured; sent text-only summary");
     return;
@@ -94,9 +94,9 @@ export async function sendPaymentRequest(order: OrderWithItems): Promise<void> {
 
   const caption =
     `${summary}\n\n` +
-    `Scan this QR with any UPI app (GPay, PhonePe, Paytm…) to pay ` +
-    `${formatMoney(order.total_paise)}. ` +
-    `Once we confirm your payment, we'll start preparing your order. 🍦`;
+    `💳 Scan this QR with any UPI app (GPay, PhonePe, Paytm…) to pay ` +
+    `*${formatMoney(order.total_paise)}*.\n` +
+    `We'll start preparing as soon as your payment is confirmed. 🍦`;
 
   await messenger.sendImage(order.customer_wa_id, png, caption);
   logger.info({ orderId: order.id }, "Payment QR sent to customer");
@@ -248,7 +248,7 @@ export function formatOrderSummary(order: OrderWithItems): string {
       `${item.quantity} × ${item.product_name} — ${formatMoney(item.line_total_paise)}`
   );
   return (
-    `🧾 *${settings.shopName()}* — Order #${order.id}\n` +
+    `✅ *Order #${order.id} confirmed* — ${settings.shopName()}\n` +
     lines.join("\n") +
     `\n────────────────\n*Total: ${formatMoney(order.total_paise)}*`
   );

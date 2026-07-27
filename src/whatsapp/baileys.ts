@@ -18,6 +18,7 @@ import { logMessage } from "../db/messages";
 import { shopName } from "../services/settings";
 import { createOrderFromCart } from "../services/orderService";
 import { parseNativeOrder, parseTextCart, type RawOrderProduct } from "./cartParser";
+import { getCart, addToCart, clearCart, cartTotalPaise } from "./cartStore";
 import { setMessenger } from "./registry";
 import type { Messenger } from "./types";
 
@@ -25,16 +26,11 @@ import type { Messenger } from "./types";
 // through our own logger.
 const baileysLogger = pino({ level: "silent" });
 
-const GREETINGS = new Set([
-  "hi",
-  "hello",
-  "hey",
-  "start",
-  "menu",
-  "catalogue",
-  "catalog",
-  "order",
-]);
+const GREETINGS = new Set(["hi", "hello", "hey", "start", "hey there"]);
+const MENU_WORDS = new Set(["menu", "catalogue", "catalog", "list", "items", "flavours", "flavors"]);
+const CONFIRM_WORDS = new Set(["confirm", "yes", "y", "place order", "checkout", "done", "order now", "confirm order"]);
+const CANCEL_WORDS = new Set(["cancel", "clear", "reset", "empty", "start over"]);
+const CART_WORDS = new Set(["cart", "my cart", "view cart", "basket"]);
 
 /** Convert a stored number (or full jid) into a sendable WhatsApp jid. */
 function toJid(waId: string): string {
@@ -243,8 +239,14 @@ async function handleText(
   const trimmed = text.trim();
   const lower = trimmed.toLowerCase();
 
-  // Greeting / menu → send the catalogue (split across messages).
+  // Greeting → friendly welcome.
   if (GREETINGS.has(lower)) {
+    await sock.sendMessage(remoteJid, { text: welcomeText() });
+    return;
+  }
+
+  // Menu → send the catalogue (split across messages).
+  if (MENU_WORDS.has(lower)) {
     for (const msg of menuMessages()) {
       await sock.sendMessage(remoteJid, { text: msg });
     }
@@ -258,21 +260,82 @@ async function handleText(
     return;
   }
 
-  // Try to parse as a free-text / item-number order against the catalogue.
-  const lines = parseTextCart(trimmed);
-  if (lines.length > 0) {
-    await createOrderFromCart({ customerWaId, customerName, lines });
+  // CONFIRM → turn the cart into an order and send the payment prompt.
+  if (CONFIRM_WORDS.has(lower)) {
+    const cart = getCart(customerWaId);
+    if (cart.length === 0) {
+      await sock.sendMessage(remoteJid, {
+        text: "Your cart is empty. Send *menu* to browse, then add items before confirming. 🍦",
+      });
+      return;
+    }
+    clearCart(customerWaId);
+    // createOrderFromCart sends the order confirmation + payment prompt itself.
+    await createOrderFromCart({ customerWaId, customerName, lines: cart });
     return;
   }
 
-  // Fallback help.
+  // CANCEL → empty the cart.
+  if (CANCEL_WORDS.has(lower)) {
+    clearCart(customerWaId);
+    await sock.sendMessage(remoteJid, {
+      text: "🧹 Cart cleared. Send *menu* whenever you'd like to start a new order.",
+    });
+    return;
+  }
+
+  // CART → show the current cart.
+  if (CART_WORDS.has(lower)) {
+    await sock.sendMessage(remoteJid, { text: cartText(getCart(customerWaId)) });
+    return;
+  }
+
+  // Otherwise, try to read items (by number or name) and ADD them to the cart.
+  const lines = parseTextCart(trimmed);
+  if (lines.length > 0) {
+    const cart = addToCart(customerWaId, lines);
+    await sock.sendMessage(remoteJid, { text: cartText(cart) });
+    return;
+  }
+
+  // Fallback help — never creates an order.
   await sock.sendMessage(remoteJid, {
     text:
-      `Sorry, I didn't catch an order in that. You can:\n` +
-      `• Send *menu* to see our items with numbers\n` +
-      `• Order by number, e.g. *item 2 x 5, item 34 x 3*\n` +
-      `• Or by name, e.g. *2 Vanilla Konero, 1 Cassata Slice*`,
+      `Sorry, I didn't quite catch that. Here's how to order:\n\n` +
+      `📋 Send *menu* to see items with numbers\n` +
+      `➕ Add items by number, e.g. *item 2 x 5, item 34 x 3*\n` +
+      `   …or by name, e.g. *2 Vanilla Konero, 1 Cassata Slice*\n` +
+      `✅ Then reply *CONFIRM* to place your order`,
   });
+}
+
+function welcomeText(): string {
+  return (
+    `👋 Welcome to *${shopName()}*!\n\n` +
+    `Here's how to order on WhatsApp:\n` +
+    `📋 Send *menu* to see our items (each has a number)\n` +
+    `➕ Add items, e.g. *item 2 x 5* or *2 Vanilla Konero*\n` +
+    `✅ Reply *CONFIRM* to place your order and get a payment QR\n\n` +
+    `You can also send *cart* to review, or *cancel* to start over.`
+  );
+}
+
+/** Renders the current cart with a confirm prompt (or an empty-cart nudge). */
+function cartText(cart: ReturnType<typeof getCart>): string {
+  if (cart.length === 0) {
+    return "🛒 Your cart is empty. Send *menu* to browse and add items.";
+  }
+  const lines = cart.map(
+    (l) => `• ${l.quantity} × ${l.name} — ${formatMoney(l.unitPricePaise * l.quantity)}`
+  );
+  return (
+    `🛒 *Your cart*\n` +
+    lines.join("\n") +
+    `\n────────────\n*Total: ${formatMoney(cartTotalPaise(cart))}*\n\n` +
+    `✅ Reply *CONFIRM* to place your order\n` +
+    `➕ Add more items any time\n` +
+    `🗑️ Reply *CANCEL* to clear the cart`
+  );
 }
 
 /** Sends a product's branded photo (with a caption) for "photo <n>" requests. */

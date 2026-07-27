@@ -93,17 +93,22 @@ function matchChunk(
 ): IncomingOrder["lines"][number] | null {
   const lower = chunk.toLowerCase();
 
-  // Extract a quantity if present: "2x", "2 ", or "x2" / "* 2".
+  // Extract a quantity if present: "2x", "2 ", "x2", or "… 2 pieces/pcs/nos".
+  // Note: numbers attached to a unit (4l, 500ml, 1.5l, 125ml) are sizes, not
+  // quantities, so those patterns are deliberately not treated as quantity.
   let quantity = 1;
   const leading = lower.match(/^(\d+)\s*x?\s+/);
-  const trailing = lower.match(/\s*[x*]\s*(\d+)$/);
+  const trailingX = lower.match(/\s*[x*]\s*(\d+)$/);
+  const trailingUnit = lower.match(/\s+(\d+)\s*(?:pieces?|pcs|nos|qty|packs?)\.?$/);
   if (leading) quantity = parseInt(leading[1], 10);
-  else if (trailing) quantity = parseInt(trailing[1], 10);
+  else if (trailingX) quantity = parseInt(trailingX[1], 10);
+  else if (trailingUnit) quantity = parseInt(trailingUnit[1], 10);
 
   // Strip the quantity tokens to isolate the product name.
   const namePart = lower
     .replace(/^(\d+)\s*x?\s+/, "")
     .replace(/\s*[x*]\s*(\d+)$/, "")
+    .replace(/\s+(\d+)\s*(?:pieces?|pcs|nos|qty|packs?)\.?$/, "")
     .trim();
   if (!namePart) return null;
 
