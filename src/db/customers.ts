@@ -36,14 +36,15 @@ export function upsertCustomer(input: {
   address?: string | null;
   latitude?: number | null;
   longitude?: number | null;
+  contact_phone?: string | null;
   incrementOrders?: boolean;
 }): Customer {
   const db = getDb();
   const existing = getCustomer(input.wa_id);
   if (!existing) {
     db.prepare(
-      `INSERT INTO customers (wa_id, name, email, address, latitude, longitude, orders_count)
-       VALUES (@wa_id, @name, @email, @address, @latitude, @longitude, @orders_count)`
+      `INSERT INTO customers (wa_id, name, email, address, latitude, longitude, contact_phone, orders_count)
+       VALUES (@wa_id, @name, @email, @address, @latitude, @longitude, @contact_phone, @orders_count)`
     ).run({
       wa_id: input.wa_id,
       name: input.name ?? null,
@@ -51,13 +52,14 @@ export function upsertCustomer(input: {
       address: input.address ?? null,
       latitude: input.latitude ?? null,
       longitude: input.longitude ?? null,
+      contact_phone: input.contact_phone ?? null,
       orders_count: input.incrementOrders ? 1 : 0,
     });
   } else {
     db.prepare(
       `UPDATE customers SET
          name = @name, email = @email, address = @address,
-         latitude = @latitude, longitude = @longitude,
+         latitude = @latitude, longitude = @longitude, contact_phone = @contact_phone,
          orders_count = orders_count + @inc,
          updated_at = datetime('now')
        WHERE wa_id = @wa_id`
@@ -68,6 +70,8 @@ export function upsertCustomer(input: {
       address: input.address !== undefined ? input.address : existing.address,
       latitude: input.latitude !== undefined ? input.latitude : existing.latitude,
       longitude: input.longitude !== undefined ? input.longitude : existing.longitude,
+      contact_phone:
+        input.contact_phone !== undefined ? input.contact_phone : existing.contact_phone,
       inc: input.incrementOrders ? 1 : 0,
     });
   }

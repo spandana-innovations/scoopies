@@ -327,6 +327,7 @@ async function handleText(
         customerWaId,
         customerName: result.done.name ?? customerName ?? undefined,
         customerEmail: result.done.email ?? undefined,
+        contactPhone: result.done.contactPhone ?? undefined,
         lines,
         fulfilment: result.done.fulfilment,
         deliveryAddress: result.done.address,
@@ -337,9 +338,18 @@ async function handleText(
     return;
   }
 
-  // Greeting → friendly welcome.
+  // Greeting → friendly welcome (personalised for returning customers).
   if (GREETINGS.has(lower)) {
-    await send(welcomeText());
+    const profile = getCustomer(customerWaId);
+    if (profile && profile.orders_count > 0) {
+      await send(
+        `👋 Hey${profile.name ? ` ${profile.name}` : ""}, welcome back to *${shopName()}*! 🍦\n\n` +
+          `Send *menu* to see today's flavours, add items by number (e.g. *item 2 x 3*), ` +
+          `then reply *CONFIRM* to order.`
+      );
+    } else {
+      await send(welcomeText());
+    }
     return;
   }
 
@@ -368,6 +378,8 @@ async function handleText(
       name: profile?.name ?? customerName ?? null,
       email: profile?.email ?? null,
       address: profile?.address ?? null,
+      latitude: profile?.latitude ?? null,
+      longitude: profile?.longitude ?? null,
       returning: !!(profile && profile.orders_count > 0),
     });
     for (const msg of result.replies) await send(msg);

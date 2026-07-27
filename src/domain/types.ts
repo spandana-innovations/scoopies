@@ -61,6 +61,7 @@ export interface Order {
   customer_wa_id: string; // WhatsApp id / phone of the customer
   customer_name: string | null;
   customer_email: string | null;
+  contact_phone: string | null; // alternate contact number, if the customer gave one
   status: OrderStatus;
   fulfilment_type: FulfilmentType | null;
   delivery_address: string | null;
@@ -83,6 +84,7 @@ export interface Customer {
   latitude: number | null;
   longitude: number | null;
   profile_pic_url: string | null;
+  contact_phone: string | null;
   orders_count: number;
   created_at: string;
   updated_at: string;

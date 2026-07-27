@@ -13,6 +13,7 @@ import { canTransition, customerNotification, isTerminal } from "../domain/statu
 import * as ordersRepo from "../db/orders";
 import * as productsRepo from "../db/products";
 import { upsertCustomer } from "../db/customers";
+import { getDeliveryStaff } from "../db/deliveryStaff";
 import { buildUpiQrPng, buildPlaceholderQrPng } from "../payments/upi";
 import { getMessenger } from "../whatsapp/registry";
 import type { IncomingOrder } from "../whatsapp/types";
@@ -47,6 +48,7 @@ export async function createOrderFromCart(
     customer_wa_id: incoming.customerWaId,
     customer_name: incoming.customerName ?? null,
     customer_email: incoming.customerEmail ?? null,
+    contact_phone: incoming.contactPhone ?? null,
     items,
     note: incoming.note ?? null,
     fulfilment_type: incoming.fulfilment ?? null,
@@ -63,6 +65,7 @@ export async function createOrderFromCart(
     address: incoming.deliveryAddress ?? undefined,
     latitude: incoming.latitude ?? undefined,
     longitude: incoming.longitude ?? undefined,
+    contact_phone: incoming.contactPhone ?? undefined,
     incrementOrders: true,
   });
 
@@ -227,13 +230,27 @@ function requireOrder(orderId: number): OrderWithItems {
 }
 
 async function notifyStatus(orderId: number, status: OrderStatus): Promise<void> {
-  const message = customerNotification(status, {
+  const order = ordersRepo.getOrder(orderId);
+  if (!order) return;
+
+  let message = customerNotification(status, {
     orderId,
     shopName: settings.shopName(),
   });
+
+  // #10 On dispatch, tell the customer who's bringing it and how to reach them.
+  if (status === ORDER_STATUS.OUT_FOR_DELIVERY && order.delivery_staff_id) {
+    const staff = getDeliveryStaff(order.delivery_staff_id);
+    if (staff) {
+      const phone = staff.phone ? staff.phone.replace(/[^\d]/g, "") : null;
+      message =
+        `🛵 Good news! *${staff.name}* is on the way with your order #${orderId}.` +
+        (phone ? `\n📞 You can reach them on +${phone}` : "") +
+        `\n\nThank you for ordering from ${settings.shopName()} — enjoy! 🍦`;
+    }
+  }
+
   if (!message) return;
-  const order = ordersRepo.getOrder(orderId);
-  if (!order) return;
   try {
     await getMessenger().sendText(order.customer_wa_id, message);
   } catch (err) {

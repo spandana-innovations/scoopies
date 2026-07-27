@@ -39,6 +39,7 @@
         <div>
           <strong><%= order.customer_name || '—' %></strong><br />
           <span class="muted"><%= order.customer_wa_id %></span>
+          <% if (order.contact_phone) { %><br /><span class="muted">☎️ <%= order.contact_phone %> (contact)</span><% } %>
           <% if (order.customer_email) { %><br /><span class="muted">📧 <%= order.customer_email %></span><% } %>
         </div>
       </div>

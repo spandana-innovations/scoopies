@@ -18,6 +18,7 @@ export interface IncomingOrder {
   customerWaId: string;
   customerName?: string;
   customerEmail?: string;
+  contactPhone?: string | null;
   lines: {
     /** Catalogue reference the connector could resolve (product id / sku), if any. */
     productRef?: string;
