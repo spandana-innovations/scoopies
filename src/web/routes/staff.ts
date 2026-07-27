@@ -20,13 +20,24 @@ staffRouter.get("/staff", (req, res) => {
 });
 
 staffRouter.post("/staff", (req, res) => {
-  const { name, phone } = req.body as Record<string, string>;
-  if (name?.trim()) {
-    createDeliveryStaff(name.trim(), phone?.trim() || null);
-    req.session.flash = { type: "success", message: `Added ${name}.` };
-  } else {
-    req.session.flash = { type: "error", message: "Name is required." };
+  const { name, phone, email, id_type, id_number } = req.body as Record<
+    string,
+    string
+  >;
+  if (!name?.trim() || !phone?.trim()) {
+    req.session.flash = { type: "error", message: "Name and phone number are required." };
+    res.redirect("/staff");
+    return;
   }
+  const idNum = id_number?.trim() || null;
+  createDeliveryStaff({
+    name: name.trim(),
+    phone: phone.trim(),
+    email: email?.trim() || null,
+    id_type: idNum ? (id_type === "aadhaar" ? "aadhaar" : "licence") : null,
+    id_number: idNum,
+  });
+  req.session.flash = { type: "success", message: `Added ${name}.` };
   res.redirect("/staff");
 });
 

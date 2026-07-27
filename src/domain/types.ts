@@ -102,7 +102,19 @@ export interface DeliveryStaff {
   id: number;
   name: string;
   phone: string | null;
+  email: string | null;
+  id_type: string | null; // 'licence' | 'aadhaar' | null
+  id_number: string | null;
   is_active: number;
+  created_at: string;
+}
+
+export interface Message {
+  id: number;
+  customer_wa_id: string;
+  direction: "in" | "out";
+  body: string | null;
+  kind: "text" | "image" | "order";
   created_at: string;
 }
 

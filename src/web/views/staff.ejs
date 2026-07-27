@@ -7,28 +7,45 @@
   <%- include('partials/flash') %>
 
   <section class="panel">
-    <h2>Add a delivery person</h2>
+    <h2>➕ Add a delivery person</h2>
     <form method="post" action="/staff" class="grid-form">
       <input type="hidden" name="_csrf" value="<%= csrfToken %>" />
-      <label>Name<input name="name" placeholder="Ravi" required /></label>
-      <label>Phone<input name="phone" placeholder="9812345678" /></label>
+      <label>Name *<input name="name" placeholder="Ravi Kumar" required /></label>
+      <label>Phone *<input name="phone" placeholder="9812345678" required /></label>
+      <label>Email<input name="email" type="email" placeholder="ravi@email.com (optional)" /></label>
+      <label>ID type
+        <select name="id_type">
+          <option value="licence">Driving licence</option>
+          <option value="aadhaar">Aadhaar</option>
+        </select>
+      </label>
+      <label class="wide">ID number <span class="muted">(optional)</span>
+        <input name="id_number" placeholder="Licence / Aadhaar number" />
+      </label>
       <button class="btn btn-primary">Add</button>
     </form>
+    <p class="hint">Name and phone are required. Email and ID (driving licence or Aadhaar) are optional.</p>
   </section>
 
   <section class="panel">
-    <h2>Team</h2>
+    <h2>🛵 Team</h2>
     <% if (staff.length === 0) { %>
       <p class="empty">No delivery staff added yet.</p>
     <% } else { %>
       <table class="grid-table">
-        <thead><tr><th>Name</th><th>Phone</th><th>Status</th><th></th></tr></thead>
+        <thead><tr><th>Name</th><th>Phone</th><th>Email</th><th>ID</th><th>Status</th><th></th></tr></thead>
         <tbody>
           <% staff.forEach(function(s) { %>
             <tr class="<%= s.is_active ? '' : 'row-off' %>">
-              <td><%= s.name %></td>
+              <td><strong><%= s.name %></strong></td>
               <td><%= s.phone || '—' %></td>
-              <td><%= s.is_active ? 'Active' : 'Inactive' %></td>
+              <td><%= s.email || '—' %></td>
+              <td>
+                <% if (s.id_number) { %>
+                  <span class="muted"><%= s.id_type === 'aadhaar' ? 'Aadhaar' : 'Licence' %>:</span> <%= s.id_number %>
+                <% } else { %>—<% } %>
+              </td>
+              <td><span class="pill <%= s.is_active ? 'pill-staff' : 'pill-off' %>"><%= s.is_active ? 'Active' : 'Inactive' %></span></td>
               <td>
                 <form method="post" action="/staff/<%= s.id %>/active" class="inline-form">
                   <input type="hidden" name="_csrf" value="<%= csrfToken %>" />

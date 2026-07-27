@@ -22,6 +22,7 @@ function toInt(value: string, fallback: number): number {
 
 const dataDir = path.resolve(optional("DATA_DIR", "./data"));
 const authDir = path.resolve(optional("AUTH_DIR", "./auth_state"));
+const uploadDir = path.resolve(optional("UPLOAD_DIR", "./uploads"));
 
 export const config = {
   env: optional("NODE_ENV", "development"),
@@ -49,6 +50,7 @@ export const config = {
   // Storage
   dataDir,
   authDir,
+  uploadDir,
   dbPath: path.join(dataDir, "scoopies.sqlite"),
 } as const;
 

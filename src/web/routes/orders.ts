@@ -9,6 +9,7 @@ import {
 import { ALLOWED_TRANSITIONS } from "../../domain/status";
 import { listOrders, getOrderWithItems, orderCounts } from "../../db/orders";
 import { listDeliveryStaff } from "../../db/deliveryStaff";
+import { conversation } from "../../db/messages";
 import {
   advanceStatus,
   assignDeliveryStaff,
@@ -66,6 +67,7 @@ ordersRouter.get("/orders/:id", (req, res) => {
     order,
     nextStatuses,
     deliveryStaff: listDeliveryStaff(),
+    messages: conversation(order.customer_wa_id, 40),
     flash,
     FULFILMENT_TYPE,
     ORDER_STATUS,

@@ -4,9 +4,14 @@
   <%- include('partials/settings-nav') %>
   <%- include('partials/flash') %>
 
+  <% var vpaValid = /^[a-zA-Z0-9.\-_]{2,256}@[a-zA-Z]{2,64}$/.test((values.upi_vpa || '').trim()); %>
   <section class="panel" style="max-width: 620px;">
     <h2>🏪 Shop settings</h2>
-    <p class="hint">These apply instantly — no redeploy needed. Set your <strong>UPI VPA</strong> here to start sending payment QR codes to customers.</p>
+    <% if (!vpaValid) { %>
+      <div class="flash flash-error" style="margin-bottom:1rem;">
+        Your <strong>UPI VPA isn't set yet</strong> — until it is, customers get a text order summary instead of a payment QR. Add it below (e.g. <code>yourshop@okhdfcbank</code>) and Save.
+      </div>
+    <% } %>
     <form method="post" action="/settings/shop" class="stack">
       <input type="hidden" name="_csrf" value="<%= csrfToken %>" />
 

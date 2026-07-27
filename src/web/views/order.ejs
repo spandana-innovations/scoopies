@@ -39,6 +39,24 @@
   </div>
 
   <div class="detail-grid">
+    <section class="panel" style="grid-column: 1 / -1;">
+      <h2>💬 WhatsApp conversation</h2>
+      <% if (!messages || messages.length === 0) { %>
+        <p class="muted">No messages logged with this customer yet. (New messages appear here once WhatsApp is connected.)</p>
+      <% } else { %>
+        <div class="chat">
+          <% messages.forEach(function(msg) { %>
+            <div class="bubble bubble-<%= msg.direction %>">
+              <div class="bubble-body"><%= msg.body %></div>
+              <div class="bubble-time"><%= msg.created_at %></div>
+            </div>
+          <% }) %>
+        </div>
+      <% } %>
+    </section>
+  </div>
+
+  <div class="detail-grid">
     <section class="panel">
       <h2>Actions</h2>
 

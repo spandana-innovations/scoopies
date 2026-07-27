@@ -13,7 +13,7 @@
       <label>SKU<input name="sku" placeholder="VAN-KONERO" required /></label>
       <label>Name<input name="name" placeholder="Vanilla Konero" required /></label>
       <label>Category<input name="category" placeholder="Konero Cones" /></label>
-      <label>Price (<%= currency %>)<input name="price" type="number" step="0.01" min="0" placeholder="30" required /></label>
+      <label>Price (<%= currency %>)<input name="price" type="number" step="1" min="0" placeholder="30" required /></label>
       <label>Stock<input name="stock" type="number" min="0" placeholder="50" /></label>
       <button class="btn btn-primary">Add item</button>
     </form>
@@ -27,47 +27,58 @@
   <% groups.forEach(function(group) { %>
     <section class="panel">
       <h2>🍨 <%= group.category %> <span class="muted" style="font-weight:600;">· <%= group.items.length %></span></h2>
-      <table class="grid-table">
-        <thead>
-          <tr><th style="width:3rem;">#</th><th></th><th>Item</th><th>Price</th><th>Stock</th><th>Active</th><th>Restock</th></tr>
-        </thead>
-        <tbody>
-          <% group.items.forEach(function(p) { %>
-            <tr class="<%= p.is_active ? '' : 'row-off' %>">
-              <td><span class="itemno"><%= p.item_number != null ? p.item_number : '—' %></span></td>
-              <td>
-                <% if (p.image_url) { %>
-                  <img class="pthumb" src="<%= p.image_url %>" alt="" />
-                <% } else { %>
-                  <span class="pthumb pthumb-empty">🍦</span>
-                <% } %>
-              </td>
-              <td>
-                <form method="post" action="/products/<%= p.id %>" class="inline-form" style="flex-direction:column; align-items:stretch;">
-                  <input type="hidden" name="_csrf" value="<%= csrfToken %>" />
-                  <input name="name" value="<%= p.name %>" class="w-name" />
-                  <input name="image_url" value="<%= p.image_url || '' %>" placeholder="image URL (optional)" class="w-name" style="margin-top:.3rem; font-size:.76rem; color:var(--ink-soft);" />
-              </td>
-              <td>
-                  <input name="price" type="number" step="0.01" min="0" value="<%= (p.price_paise/100).toFixed(2) %>" class="w-sm" />
-              </td>
-              <td class="<%= p.stock <= 5 ? 'low' : '' %>"><%= p.stock %></td>
-              <td>
-                  <label class="inline" style="font-weight:600;"><input type="checkbox" name="is_active" <%= p.is_active ? 'checked' : '' %> /></label>
-                  <button class="btn btn-sm">Save</button>
-                </form>
-              </td>
-              <td>
-                <form method="post" action="/products/<%= p.id %>/stock" class="inline-form">
-                  <input type="hidden" name="_csrf" value="<%= csrfToken %>" />
-                  <input name="delta" type="number" value="10" class="w-xs" />
-                  <button class="btn btn-sm">Add</button>
-                </form>
-              </td>
-            </tr>
-          <% }) %>
-        </tbody>
-      </table>
+      <div class="table-scroll">
+        <table class="grid-table products-table">
+          <thead>
+            <tr><th>#</th><th>Photo</th><th>Item</th><th>Price</th><th>Stock</th><th>Active</th><th>Restock</th></tr>
+          </thead>
+          <tbody>
+            <% group.items.forEach(function(p) { %>
+              <tr class="<%= p.is_active ? '' : 'row-off' %>">
+                <td><span class="itemno"><%= p.item_number != null ? p.item_number : '—' %></span></td>
+                <td>
+                  <div class="pcell">
+                    <% if (p.image_url) { %>
+                      <img class="pthumb" src="<%= p.image_url %>" alt="" />
+                    <% } else { %>
+                      <span class="pthumb pthumb-empty">🍦</span>
+                    <% } %>
+                    <form method="post" action="/products/<%= p.id %>/image" enctype="multipart/form-data" class="upload-form">
+                      <input type="hidden" name="_csrf" value="<%= csrfToken %>" />
+                      <label class="upload-btn" title="Upload photo from your device">📷
+                        <input type="file" name="image" accept="image/*" onchange="this.form.submit()" hidden />
+                      </label>
+                    </form>
+                  </div>
+                </td>
+                <td class="cell-name">
+                  <form method="post" action="/products/<%= p.id %>" class="row-form">
+                    <input type="hidden" name="_csrf" value="<%= csrfToken %>" />
+                    <input name="name" value="<%= p.name %>" class="w-name" />
+                </td>
+                <td>
+                    <div class="price-in"><span><%= currency %></span><input name="price" type="number" step="1" min="0" value="<%= p.price_paise % 100 === 0 ? p.price_paise/100 : (p.price_paise/100).toFixed(2) %>" class="w-sm" /></div>
+                </td>
+                <td class="<%= p.stock <= 5 ? 'low' : '' %>"><strong><%= p.stock %></strong></td>
+                <td>
+                    <div class="active-cell">
+                      <label class="switch" title="Active"><input type="checkbox" name="is_active" <%= p.is_active ? 'checked' : '' %> /></label>
+                      <button class="btn btn-sm">Save</button>
+                    </div>
+                  </form>
+                </td>
+                <td>
+                  <form method="post" action="/products/<%= p.id %>/stock" class="inline-form">
+                    <input type="hidden" name="_csrf" value="<%= csrfToken %>" />
+                    <input name="delta" type="number" value="10" class="w-xs" />
+                    <button class="btn btn-sm btn-primary">Add</button>
+                  </form>
+                </td>
+              </tr>
+            <% }) %>
+          </tbody>
+        </table>
+      </div>
     </section>
   <% }) %>
 </main>

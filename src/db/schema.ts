@@ -66,9 +66,22 @@ export function migrate(db: Database.Database): void {
       id          INTEGER PRIMARY KEY AUTOINCREMENT,
       name        TEXT    NOT NULL,
       phone       TEXT,
+      email       TEXT,
+      id_type     TEXT,
+      id_number   TEXT,
       is_active   INTEGER NOT NULL DEFAULT 1,
       created_at  TEXT    NOT NULL DEFAULT (datetime('now'))
     );
+
+    CREATE TABLE IF NOT EXISTS messages (
+      id             INTEGER PRIMARY KEY AUTOINCREMENT,
+      customer_wa_id TEXT    NOT NULL,
+      direction      TEXT    NOT NULL,          -- 'in' | 'out'
+      body           TEXT,
+      kind           TEXT    NOT NULL DEFAULT 'text', -- 'text' | 'image' | 'order'
+      created_at     TEXT    NOT NULL DEFAULT (datetime('now'))
+    );
+    CREATE INDEX IF NOT EXISTS idx_messages_customer ON messages(customer_wa_id, id);
 
     CREATE TABLE IF NOT EXISTS settings (
       key   TEXT PRIMARY KEY,
@@ -89,6 +102,10 @@ export function migrate(db: Database.Database): void {
   db.exec(
     "CREATE UNIQUE INDEX IF NOT EXISTS idx_products_item_number ON products(item_number) WHERE item_number IS NOT NULL"
   );
+
+  ensureColumn(db, "delivery_staff", "email", "TEXT");
+  ensureColumn(db, "delivery_staff", "id_type", "TEXT");
+  ensureColumn(db, "delivery_staff", "id_number", "TEXT");
 }
 
 /** Adds a column to a table if it does not already exist (idempotent). */

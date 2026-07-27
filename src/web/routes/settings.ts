@@ -155,10 +155,21 @@ settingsRouter.post("/settings/shop", (req, res) => {
 });
 
 // ─── Bulk product import ────────────────────────────────────────────────────
+const DEMO_IMPORT_CSV = `# Format: Name | Price | Stock   (Stock is optional, defaults to 50)
+# A line starting with # sets the category for the items under it.
+
+# Cones
+Vanilla Cone | 30
+Chocolate Cone | 45 | 100
+
+# Cups
+Vanilla Cup | 10`;
+
 settingsRouter.get("/settings/import", (req, res) => {
   res.render("settings-import", {
     title: "Import products",
-    defaultCsv: IDEAL_CATALOGUE_CSV,
+    demoCsv: DEMO_IMPORT_CSV,
+    fullCsv: IDEAL_CATALOGUE_CSV,
     flash: takeFlash(req),
   });
 });

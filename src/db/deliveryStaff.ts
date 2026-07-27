@@ -14,10 +14,25 @@ export function getDeliveryStaff(id: number): DeliveryStaff | undefined {
     .get(id) as DeliveryStaff | undefined;
 }
 
-export function createDeliveryStaff(name: string, phone?: string | null): DeliveryStaff {
+export function createDeliveryStaff(input: {
+  name: string;
+  phone: string;
+  email?: string | null;
+  id_type?: string | null;
+  id_number?: string | null;
+}): DeliveryStaff {
   const info = getDb()
-    .prepare("INSERT INTO delivery_staff (name, phone) VALUES (?, ?)")
-    .run(name, phone ?? null);
+    .prepare(
+      `INSERT INTO delivery_staff (name, phone, email, id_type, id_number)
+       VALUES (@name, @phone, @email, @id_type, @id_number)`
+    )
+    .run({
+      name: input.name,
+      phone: input.phone,
+      email: input.email ?? null,
+      id_type: input.id_type ?? null,
+      id_number: input.id_number ?? null,
+    });
   return getDeliveryStaff(Number(info.lastInsertRowid))!;
 }
 

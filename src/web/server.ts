@@ -1,3 +1,4 @@
+import fs from "fs";
 import path from "path";
 import express from "express";
 import session from "express-session";
@@ -57,6 +58,9 @@ export function createServer(): express.Express {
 
   app.use(express.urlencoded({ extended: true }));
   app.use(express.static(path.join(__dirname, "..", "..", "public")));
+  // Uploaded product images (persisted on a mounted volume, not baked into the image).
+  fs.mkdirSync(config.uploadDir, { recursive: true });
+  app.use("/uploads", express.static(config.uploadDir));
 
   // Health check for Docker / monitoring — public, no session needed.
   app.get("/healthz", (_req, res) => {

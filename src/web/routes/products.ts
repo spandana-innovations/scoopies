@@ -1,9 +1,13 @@
+import path from "path";
 import { Router } from "express";
+import multer from "multer";
 import { requireAuth } from "../auth";
+import { config } from "../../config";
 import { rupeesToPaise } from "../../utils/money";
 import { logger } from "../../utils/logger";
 import {
   listProductGroups,
+  getProduct,
   createProduct,
   updateProduct,
   adjustStock,
@@ -11,6 +15,20 @@ import {
 
 export const productsRouter = Router();
 productsRouter.use(requireAuth);
+
+// Image uploads land on the mounted uploads volume, named by product id.
+const upload = multer({
+  storage: multer.diskStorage({
+    destination: (_req, _file, cb) => cb(null, config.uploadDir),
+    filename: (req, file, cb) => {
+      const ext = (path.extname(file.originalname) || ".jpg").toLowerCase();
+      const safe = /\.(jpg|jpeg|png|webp|gif)$/.test(ext) ? ext : ".jpg";
+      cb(null, `product-${req.params.id}-${Date.now()}${safe}`);
+    },
+  }),
+  limits: { fileSize: 4 * 1024 * 1024 },
+  fileFilter: (_req, file, cb) => cb(null, /^image\//.test(file.mimetype)),
+});
 
 productsRouter.get("/products", (req, res) => {
   const flash = req.session.flash;
@@ -73,6 +91,21 @@ productsRouter.post("/products/:id", (req, res) => {
       type: "error",
       message: err instanceof Error ? err.message : "Update failed",
     };
+  }
+  res.redirect("/products");
+});
+
+// Upload a product image (from the staff member's device).
+productsRouter.post("/products/:id/image", upload.single("image"), (req, res) => {
+  const id = Number(req.params.id);
+  const file = req.file;
+  if (!getProduct(id)) {
+    req.session.flash = { type: "error", message: "Product not found." };
+  } else if (!file) {
+    req.session.flash = { type: "error", message: "Please choose an image file." };
+  } else {
+    updateProduct(id, { image_url: `/uploads/${file.filename}` });
+    req.session.flash = { type: "success", message: "Image updated." };
   }
   res.redirect("/products");
 });

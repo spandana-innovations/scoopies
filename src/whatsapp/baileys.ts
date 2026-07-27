@@ -14,6 +14,7 @@ import { config } from "../config";
 import { logger } from "../utils/logger";
 import { formatMoney } from "../utils/money";
 import { listProductGroups, getProductByItemNumber } from "../db/products";
+import { logMessage } from "../db/messages";
 import { shopName } from "../services/settings";
 import { createOrderFromCart } from "../services/orderService";
 import { parseNativeOrder, parseTextCart, type RawOrderProduct } from "./cartParser";
@@ -115,9 +116,11 @@ export async function startBaileys(): Promise<Messenger> {
     isReady: () => ready,
     async sendText(waId, text) {
       await sock.sendMessage(toJid(waId), { text });
+      logOut(waId, text, "text");
     },
     async sendImage(waId, image, caption) {
       await sock.sendMessage(toJid(waId), { image, caption });
+      logOut(waId, caption ?? "[image]", "image");
     },
   };
 
@@ -144,6 +147,7 @@ async function handleIncoming(sock: WASocket, msg: WAMessage): Promise<void> {
   // 1) Native WhatsApp catalogue order (cart checkout).
   const orderMessage = m.orderMessage;
   if (orderMessage) {
+    logMessage({ customer_wa_id: customerWaId, direction: "in", body: "🛒 Sent a cart", kind: "order" });
     const lines = await extractNativeOrder(sock, orderMessage);
     if (lines.length > 0) {
       await createOrderFromCart({ customerWaId, customerName, lines });
@@ -162,7 +166,22 @@ async function handleIncoming(sock: WASocket, msg: WAMessage): Promise<void> {
   // 2) Text: greeting/menu commands, or a free-text order.
   const text = extractText(m);
   if (text) {
+    logMessage({ customer_wa_id: customerWaId, direction: "in", body: text, kind: "text" });
     await handleText(sock, remoteJid, customerWaId, customerName, text);
+  }
+}
+
+/** Records an outgoing message against a customer's conversation (best-effort). */
+function logOut(waId: string, body: string, kind: "text" | "image"): void {
+  try {
+    logMessage({
+      customer_wa_id: waId.replace(/@.*$/, ""),
+      direction: "out",
+      body,
+      kind,
+    });
+  } catch {
+    /* logging must never break sending */
   }
 }
 

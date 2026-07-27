@@ -8,18 +8,26 @@
     <h2>📋 Import products</h2>
     <p class="hint">
       One product per line: <strong>Name | Price | Stock</strong> (stock optional, defaults to 50).
-      Re-importing is safe — existing items keep their stock and just get price/name updates.
-      The full <strong>Ideal price list (01.03.2026)</strong> is pre-filled below — just press <em>Import</em>.
+      A line starting with <strong>#</strong> sets the category for the items below it.
+      Re-importing is safe — existing items keep their stock and just get price / name / category updates.
     </p>
     <form method="post" action="/settings/import" class="stack">
       <input type="hidden" name="_csrf" value="<%= csrfToken %>" />
-      <textarea name="csv" rows="20" spellcheck="false"
-        style="font-family: ui-monospace, Menlo, Consolas, monospace; font-size:.85rem; line-height:1.5;"><%= defaultCsv %></textarea>
+      <textarea id="csv" name="csv" rows="12" spellcheck="false"
+        style="font-family: ui-monospace, Menlo, Consolas, monospace; font-size:.85rem; line-height:1.5;"><%= demoCsv %></textarea>
       <div class="row" style="margin-bottom:0;">
         <button class="btn btn-primary">Import products</button>
+        <button type="button" class="btn" id="loadIdeal">Load Ideal price list (126 items)</button>
         <a class="btn" href="/products">View catalogue</a>
       </div>
     </form>
   </section>
+
+  <script type="text/plain" id="idealData"><%= fullCsv %></script>
+  <script>
+    document.getElementById('loadIdeal').addEventListener('click', function () {
+      document.getElementById('csv').value = document.getElementById('idealData').textContent.trim();
+    });
+  </script>
 </main>
 <%- include('partials/foot') %>

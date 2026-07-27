@@ -15,6 +15,7 @@ dist/
 *.sqlite-journal
 *.db
 auth_state/
+uploads/
 logs/
 *.log
 
