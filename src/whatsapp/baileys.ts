@@ -1,4 +1,5 @@
 import fs from "fs";
+import path from "path";
 import pino from "pino";
 import qrcodeTerminal from "qrcode-terminal";
 import makeWASocket, {
@@ -12,7 +13,7 @@ import { Boom } from "@hapi/boom";
 import { config } from "../config";
 import { logger } from "../utils/logger";
 import { formatMoney } from "../utils/money";
-import { listProductGroups } from "../db/products";
+import { listProductGroups, getProductByItemNumber } from "../db/products";
 import { shopName } from "../services/settings";
 import { createOrderFromCart } from "../services/orderService";
 import { parseNativeOrder, parseTextCart, type RawOrderProduct } from "./cartParser";
@@ -231,6 +232,13 @@ async function handleText(
     return;
   }
 
+  // "photo 12" / "pic 34" → send that item's picture.
+  const photoReq = lower.match(/^(?:photo|pic|picture|image|show)\s*#?\s*(\d+)$/);
+  if (photoReq) {
+    await sendProductPhoto(sock, remoteJid, parseInt(photoReq[1], 10));
+    return;
+  }
+
   // Try to parse as a free-text / item-number order against the catalogue.
   const lines = parseTextCart(trimmed);
   if (lines.length > 0) {
@@ -246,6 +254,33 @@ async function handleText(
       `• Order by number, e.g. *item 2 x 5, item 34 x 3*\n` +
       `• Or by name, e.g. *2 Vanilla Konero, 1 Cassata Slice*`,
   });
+}
+
+/** Sends a product's branded photo (with a caption) for "photo <n>" requests. */
+async function sendProductPhoto(
+  sock: WASocket,
+  jid: string,
+  itemNo: number
+): Promise<void> {
+  const p = getProductByItemNumber(itemNo);
+  if (!p) {
+    await sock.sendMessage(jid, {
+      text: `Sorry, I couldn't find item ${itemNo}. Send *menu* to see the list.`,
+    });
+    return;
+  }
+  const caption = `${p.item_number}. ${p.name} — ${formatMoney(p.price_paise)}`;
+  if (p.image_url && p.image_url.startsWith("/")) {
+    const file = path.join(__dirname, "..", "..", "public", p.image_url.slice(1));
+    try {
+      const buf = fs.readFileSync(file);
+      await sock.sendMessage(jid, { image: buf, caption });
+      return;
+    } catch (err) {
+      logger.warn({ err, file }, "Could not read product image");
+    }
+  }
+  await sock.sendMessage(jid, { text: `${caption}\n(No photo available yet.)` });
 }
 
 /**

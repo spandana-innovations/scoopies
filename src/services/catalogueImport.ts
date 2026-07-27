@@ -6,6 +6,7 @@ import {
 } from "../db/products";
 import { rupeesToPaise } from "../utils/money";
 import { logger } from "../utils/logger";
+import { PRODUCT_IMAGES } from "../data/productImages";
 
 const DEFAULT_STOCK = 50;
 
@@ -105,6 +106,7 @@ export function importCatalogue(text: string): ImportResult {
     // Pass 1: create/update core fields, parking item_number at a temporary
     // negative value so it can't clash with existing positive numbers.
     resolved.forEach((row, i) => {
+      const image = PRODUCT_IMAGES[row.name];
       const existing = getProductBySku(row.sku);
       if (existing) {
         updateProduct(existing.id, {
@@ -114,6 +116,8 @@ export function importCatalogue(text: string): ImportResult {
           category: row.category,
           sort_order: i + 1,
           item_number: -(i + 1),
+          // Only fill from the map; never wipe an image a staff member set.
+          ...(image && !existing.image_url ? { image_url: image } : {}),
         });
         result.updated += 1;
       } else {
@@ -125,6 +129,7 @@ export function importCatalogue(text: string): ImportResult {
           category: row.category,
           sort_order: i + 1,
           item_number: -(i + 1),
+          image_url: image ?? null,
         });
         result.created += 1;
       }

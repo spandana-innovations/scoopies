@@ -43,9 +43,10 @@
                 <% } %>
               </td>
               <td>
-                <form method="post" action="/products/<%= p.id %>" class="inline-form">
+                <form method="post" action="/products/<%= p.id %>" class="inline-form" style="flex-direction:column; align-items:stretch;">
                   <input type="hidden" name="_csrf" value="<%= csrfToken %>" />
                   <input name="name" value="<%= p.name %>" class="w-name" />
+                  <input name="image_url" value="<%= p.image_url || '' %>" placeholder="image URL (optional)" class="w-name" style="margin-top:.3rem; font-size:.76rem; color:var(--ink-soft);" />
               </td>
               <td>
                   <input name="price" type="number" step="0.01" min="0" value="<%= (p.price_paise/100).toFixed(2) %>" class="w-sm" />

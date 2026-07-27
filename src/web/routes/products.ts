@@ -56,12 +56,16 @@ productsRouter.post("/products", (req, res) => {
 productsRouter.post("/products/:id", (req, res) => {
   const id = Number(req.params.id);
   try {
-    const { name, price, description, is_active } = req.body as Record<string, string>;
+    const { name, price, description, is_active, image_url } = req.body as Record<
+      string,
+      string
+    >;
     updateProduct(id, {
       name: name?.trim(),
       description: description?.trim() || null,
       price_paise: price ? rupeesToPaise(price) : undefined,
       is_active: is_active === "on" || is_active === "1" || is_active === "true",
+      image_url: image_url !== undefined ? image_url.trim() || null : undefined,
     });
     req.session.flash = { type: "success", message: "Product updated." };
   } catch (err) {
