@@ -1,0 +1,25 @@
+<%- include('partials/head') %>
+<%- include('partials/nav') %>
+<main class="container">
+  <%- include('partials/settings-nav') %>
+  <%- include('partials/flash') %>
+
+  <section class="panel">
+    <h2>📋 Import products</h2>
+    <p class="hint">
+      One product per line: <strong>Name | Price | Stock</strong> (stock optional, defaults to 100).
+      Re-importing is safe — existing items keep their stock and just get price/name updates.
+      The full <strong>Ideal price list (01.03.2026)</strong> is pre-filled below — just press <em>Import</em>.
+    </p>
+    <form method="post" action="/settings/import" class="stack">
+      <input type="hidden" name="_csrf" value="<%= csrfToken %>" />
+      <textarea name="csv" rows="20" spellcheck="false"
+        style="font-family: ui-monospace, Menlo, Consolas, monospace; font-size:.85rem; line-height:1.5;"><%= defaultCsv %></textarea>
+      <div class="row" style="margin-bottom:0;">
+        <button class="btn btn-primary">Import products</button>
+        <a class="btn" href="/products">View catalogue</a>
+      </div>
+    </form>
+  </section>
+</main>
+<%- include('partials/foot') %>

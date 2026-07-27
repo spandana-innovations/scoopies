@@ -8,8 +8,9 @@ dist/
 .env
 .env.local
 
-# Runtime data (SQLite DB, WhatsApp auth/session, logs)
-data/
+# Runtime data (SQLite DB, WhatsApp auth/session, logs) — root dir only,
+# so source paths like src/data/ are still tracked.
+/data/
 *.sqlite
 *.sqlite-journal
 *.db

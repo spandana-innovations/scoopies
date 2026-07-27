@@ -14,6 +14,8 @@ import {
   countActiveAdmins,
 } from "../../db/users";
 import * as settings from "../../services/settings";
+import { importCatalogue } from "../../services/catalogueImport";
+import { IDEAL_CATALOGUE_CSV } from "../../data/idealCatalogue";
 
 export const settingsRouter = Router();
 settingsRouter.use(requireAuth, requireAdmin);
@@ -150,4 +152,32 @@ settingsRouter.post("/settings/shop", (req, res) => {
     };
   }
   res.redirect("/settings/shop");
+});
+
+// ─── Bulk product import ────────────────────────────────────────────────────
+settingsRouter.get("/settings/import", (req, res) => {
+  res.render("settings-import", {
+    title: "Import products",
+    defaultCsv: IDEAL_CATALOGUE_CSV,
+    flash: takeFlash(req),
+  });
+});
+
+settingsRouter.post("/settings/import", (req, res) => {
+  const text = (req.body.csv as string) || "";
+  try {
+    const r = importCatalogue(text);
+    const parts = [`${r.created} added`, `${r.updated} updated`];
+    if (r.errors.length) parts.push(`${r.errors.length} skipped`);
+    req.session.flash = {
+      type: r.created + r.updated > 0 ? "success" : "error",
+      message: `Import complete — ${parts.join(", ")}.`,
+    };
+  } catch (err) {
+    req.session.flash = {
+      type: "error",
+      message: err instanceof Error ? err.message : "Import failed.",
+    };
+  }
+  res.redirect("/settings/import");
 });
