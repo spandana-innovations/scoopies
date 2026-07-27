@@ -30,10 +30,24 @@
 
     <section class="panel">
       <h2>Customer</h2>
-      <p><strong><%= order.customer_name || '—' %></strong><br />
-        📞 <a href="https://wa.me/<%= order.customer_wa_id %>" target="_blank" rel="noopener"><%= order.customer_wa_id %></a>
-        <% if (order.customer_email) { %><br />📧 <%= order.customer_email %><% } %>
-      </p>
+      <div class="cust-head">
+        <% if (customer && customer.profile_pic_url) { %>
+          <img class="avatar" src="<%= customer.profile_pic_url %>" alt="" />
+        <% } else { %>
+          <div class="avatar avatar-fallback"><%= (order.customer_name || order.customer_wa_id || '?').trim().charAt(0).toUpperCase() %></div>
+        <% } %>
+        <div>
+          <strong><%= order.customer_name || '—' %></strong><br />
+          <span class="muted"><%= order.customer_wa_id %></span>
+          <% if (order.customer_email) { %><br /><span class="muted">📧 <%= order.customer_email %></span><% } %>
+        </div>
+      </div>
+      <div class="btn-row">
+        <a class="btn btn-sm" href="tel:+<%= order.customer_wa_id %>">📞 Call</a>
+        <a class="btn btn-sm" href="https://wa.me/<%= order.customer_wa_id %>" target="_blank" rel="noopener">💬 WhatsApp</a>
+        <a class="btn btn-sm" href="/chat/<%= order.customer_wa_id %>" target="_blank" rel="noopener">↗ Pop-out chat</a>
+        <a class="btn btn-sm" href="/customers/<%= order.customer_wa_id %>">👤 Profile</a>
+      </div>
       <% if (order.fulfilment_type) { %>
         <p><strong><%= order.fulfilment_type === 'delivery' ? '🛵 Delivery' : '🏪 Pickup' %></strong></p>
       <% } %>
@@ -49,7 +63,13 @@
 
   <div class="detail-grid">
     <section class="panel" style="grid-column: 1 / -1;">
-      <h2>💬 WhatsApp conversation</h2>
+      <div class="panel-head">
+        <h2>💬 WhatsApp conversation</h2>
+        <div class="btn-row">
+          <a class="btn btn-sm" href="/chat/<%= order.customer_wa_id %>" target="_blank" rel="noopener">↗ Pop out</a>
+          <a class="btn btn-sm" href="/chat/<%= order.customer_wa_id %>/export">⬇ Export</a>
+        </div>
+      </div>
       <% if (!messages || messages.length === 0) { %>
         <p class="muted">No messages logged with this customer yet. (New messages appear here once WhatsApp is connected.)</p>
       <% } else { %>
@@ -62,6 +82,12 @@
           <% }) %>
         </div>
       <% } %>
+      <form method="post" action="/chat/<%= order.customer_wa_id %>/reply" class="reply-form">
+        <input type="hidden" name="_csrf" value="<%= csrfToken %>" />
+        <input type="hidden" name="redirect" value="/orders/<%= order.id %>" />
+        <input type="text" name="body" placeholder="Reply to the customer…" autocomplete="off" />
+        <button class="btn btn-primary">Send</button>
+      </form>
     </section>
   </div>
 

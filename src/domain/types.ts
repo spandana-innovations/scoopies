@@ -82,6 +82,7 @@ export interface Customer {
   address: string | null;
   latitude: number | null;
   longitude: number | null;
+  profile_pic_url: string | null;
   orders_count: number;
   created_at: string;
   updated_at: string;

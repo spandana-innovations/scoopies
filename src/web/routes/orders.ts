@@ -7,13 +7,21 @@ import {
   type OrderStatus,
 } from "../../domain/types";
 import { ALLOWED_TRANSITIONS } from "../../domain/status";
-import { listOrders, getOrderWithItems, orderCounts } from "../../db/orders";
+import {
+  listOrders,
+  getOrderWithItems,
+  orderCounts,
+  searchOrders,
+} from "../../db/orders";
 import { listDeliveryStaff } from "../../db/deliveryStaff";
 import { conversation } from "../../db/messages";
+import { getCustomer } from "../../db/customers";
+import { parseTextCart } from "../../whatsapp/cartParser";
 import {
   advanceStatus,
   assignDeliveryStaff,
   cancelOrder,
+  createOrderFromCart,
   markPaid,
   sendPaymentRequest,
   setFulfilment,
@@ -50,6 +58,89 @@ ordersRouter.get("/", (req, res) => {
   });
 });
 
+// Orders archive — full history with search + status filter.
+ordersRouter.get("/archive", (req, res) => {
+  const q = (req.query.q as string) || "";
+  const status = (req.query.status as string) || "";
+  res.render("archive", {
+    title: "Order archive",
+    orders: searchOrders({
+      q,
+      status: status ? (status as OrderStatus) : undefined,
+      limit: 300,
+    }),
+    q,
+    status,
+    ORDER_STATUS,
+  });
+});
+
+// Manual order entry (walk-in / phone orders keyed by staff).
+ordersRouter.get("/orders/new", (req, res) => {
+  const flash = req.session.flash;
+  req.session.flash = undefined;
+  const prefill = (req.query.wa as string) || "";
+  res.render("order-new", {
+    title: "New order",
+    flash,
+    prefill,
+    customer: prefill ? getCustomer(prefill) : undefined,
+    FULFILMENT_TYPE,
+  });
+});
+
+ordersRouter.post("/orders/new", async (req, res) => {
+  const b = req.body as Record<string, string>;
+  const phone = (b.customer_wa_id || "").replace(/[^\d]/g, "");
+  const name = (b.customer_name || "").trim();
+  const email = (b.customer_email || "").trim();
+  const itemsText = (b.items || "").trim();
+  const fulfilment =
+    b.fulfilment_type === "delivery"
+      ? FULFILMENT_TYPE.DELIVERY
+      : b.fulfilment_type === "pickup"
+        ? FULFILMENT_TYPE.PICKUP
+        : undefined;
+  const address = (b.delivery_address || "").trim();
+
+  if (!phone) {
+    req.session.flash = { type: "error", message: "A customer phone number is required." };
+    res.redirect("/orders/new");
+    return;
+  }
+  const lines = parseTextCart(itemsText);
+  if (lines.length === 0) {
+    req.session.flash = {
+      type: "error",
+      message: "Couldn't match any catalogue items. Use lines like '2 x Vanilla' or 'item 12 x 3'.",
+    };
+    res.redirect(`/orders/new?wa=${encodeURIComponent(phone)}`);
+    return;
+  }
+  try {
+    const order = await createOrderFromCart({
+      customerWaId: phone,
+      customerName: name || undefined,
+      customerEmail: email || undefined,
+      lines,
+      fulfilment,
+      deliveryAddress: fulfilment === FULFILMENT_TYPE.DELIVERY ? address || null : null,
+    });
+    req.session.flash = {
+      type: "success",
+      message: `Order #${order.id} created. Payment prompt sent to the customer.`,
+    };
+    res.redirect(`/orders/${order.id}`);
+  } catch (err) {
+    logger.error({ err }, "Manual order creation failed");
+    req.session.flash = {
+      type: "error",
+      message: err instanceof Error ? err.message : "Could not create the order.",
+    };
+    res.redirect(`/orders/new?wa=${encodeURIComponent(phone)}`);
+  }
+});
+
 // Order detail.
 ordersRouter.get("/orders/:id", (req, res) => {
   const order = getOrderWithItems(Number(req.params.id));
@@ -65,6 +156,7 @@ ordersRouter.get("/orders/:id", (req, res) => {
   res.render("order", {
     title: `Order #${order.id}`,
     order,
+    customer: getCustomer(order.customer_wa_id),
     nextStatuses,
     deliveryStaff: listDeliveryStaff(),
     messages: conversation(order.customer_wa_id, 40),

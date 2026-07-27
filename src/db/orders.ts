@@ -197,3 +197,38 @@ export function orderCounts(): Record<string, number> {
   for (const r of rows) counts[r.status] = r.n;
   return counts;
 }
+
+/** Search / filter orders for the archive page. */
+export function searchOrders(opts: {
+  q?: string;
+  status?: OrderStatus;
+  limit?: number;
+}): OrderWithItems[] {
+  const db = getDb();
+  const clauses: string[] = [];
+  const params: unknown[] = [];
+  if (opts.status) {
+    clauses.push("o.status = ?");
+    params.push(opts.status);
+  }
+  const q = (opts.q ?? "").trim();
+  if (q) {
+    if (/^\d+$/.test(q)) {
+      clauses.push("(o.id = ? OR o.customer_wa_id LIKE ? OR o.customer_name LIKE ?)");
+      params.push(Number(q), `%${q}%`, `%${q}%`);
+    } else {
+      clauses.push("(o.customer_name LIKE ? OR o.customer_email LIKE ?)");
+      params.push(`%${q}%`, `%${q}%`);
+    }
+  }
+  const where = clauses.length ? `WHERE ${clauses.join(" AND ")}` : "";
+  const limit = opts.limit ?? 200;
+  const orders = db
+    .prepare(
+      `SELECT o.*, ds.name AS delivery_staff_name
+       FROM orders o LEFT JOIN delivery_staff ds ON ds.id = o.delivery_staff_id
+       ${where} ORDER BY o.created_at DESC LIMIT ${limit}`
+    )
+    .all(...params) as (Order & { delivery_staff_name: string | null })[];
+  return orders.map((o) => ({ ...o, items: getOrderItems(o.id) }));
+}

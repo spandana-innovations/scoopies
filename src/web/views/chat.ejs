@@ -1,0 +1,67 @@
+<%- include('partials/head') %>
+<%- include('partials/nav') %>
+<main class="container narrow">
+  <div class="page-head">
+    <div>
+      <div class="cust-head">
+        <% if (customer && customer.profile_pic_url) { %>
+          <img class="avatar" src="<%= customer.profile_pic_url %>" alt="" />
+        <% } else { %>
+          <div class="avatar avatar-fallback"><%= ((customer && customer.name) || waId || '?').trim().charAt(0).toUpperCase() %></div>
+        <% } %>
+        <div>
+          <h1><%= (customer && customer.name) || waId %></h1>
+          <p class="muted"><%= waId %></p>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div class="btn-row">
+    <a class="btn btn-sm" href="tel:+<%= waId %>">📞 Call</a>
+    <a class="btn btn-sm" href="https://wa.me/<%= waId %>" target="_blank" rel="noopener">💬 WhatsApp app</a>
+    <a class="btn btn-sm" href="/chat/<%= waId %>/export">⬇ Export</a>
+    <a class="btn btn-sm" href="/customers/<%= waId %>">👤 Profile</a>
+  </div>
+
+  <%- include('partials/flash') %>
+
+  <section class="panel">
+    <% if (!messages || messages.length === 0) { %>
+      <p class="muted">No messages logged with this customer yet.</p>
+    <% } else { %>
+      <div class="chat chat-tall">
+        <% messages.forEach(function(msg){ %>
+          <div class="bubble bubble-<%= msg.direction %>">
+            <div class="bubble-body"><%= msg.body %></div>
+            <div class="bubble-time"><%= msg.created_at %></div>
+          </div>
+        <% }) %>
+      </div>
+    <% } %>
+    <form method="post" action="/chat/<%= waId %>/reply" class="reply-form">
+      <input type="hidden" name="_csrf" value="<%= csrfToken %>" />
+      <input type="text" name="body" placeholder="Type a reply…" autocomplete="off" autofocus />
+      <button class="btn btn-primary">Send</button>
+    </form>
+    <% if (typeof whatsappReady !== 'undefined' && !whatsappReady) { %>
+      <p class="muted" style="margin-top:.5rem;">⚠️ WhatsApp isn't linked right now — replies won't be delivered until it reconnects.</p>
+    <% } %>
+  </section>
+
+  <% if (orders && orders.length) { %>
+    <section class="panel">
+      <h2>Recent orders</h2>
+      <table class="lines">
+        <% orders.slice(0, 8).forEach(function(o){ %>
+          <tr class="clickable" onclick="location.href='/orders/<%= o.id %>'">
+            <td>#<%= o.id %></td>
+            <td><span class="badge status-<%= o.status %>"><%= statusLabel(o.status) %></span></td>
+            <td class="r"><%= formatMoney(o.total_paise) %></td>
+          </tr>
+        <% }) %>
+      </table>
+    </section>
+  <% } %>
+</main>
+<%- include('partials/foot') %>

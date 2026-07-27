@@ -3,10 +3,12 @@ import {
   getProductBySku,
   createProduct,
   updateProduct,
+  listProducts,
 } from "../db/products";
 import { rupeesToPaise } from "../utils/money";
 import { logger } from "../utils/logger";
 import { PRODUCT_IMAGES } from "../data/productImages";
+import { IDEAL_CATALOGUE_CSV } from "../data/idealCatalogue";
 
 const DEFAULT_STOCK = 50;
 
@@ -148,4 +150,48 @@ export function importCatalogue(text: string): ImportResult {
     "Catalogue import"
   );
   return result;
+}
+
+/**
+ * Boot-time repair: fills in category / item number / image for existing
+ * products that were loaded before those columns existed, by matching their
+ * name against the bundled Ideal catalogue. Only fills MISSING fields, so it
+ * never overrides staff edits. This means numbers and categories show up after
+ * a redeploy without anyone having to re-import.
+ */
+export function backfillCatalogueMeta(): number {
+  const { rows } = parseRows(IDEAL_CATALOGUE_CSV);
+  const meta = new Map<string, { category: string; pos: number }>();
+  rows.forEach((r, i) => meta.set(r.name.toLowerCase(), { category: r.category, pos: i + 1 }));
+
+  const taken = new Set<number>();
+  for (const p of listProducts(true)) {
+    if (p.item_number != null) taken.add(p.item_number);
+  }
+
+  let fixed = 0;
+  for (const p of listProducts(true)) {
+    const m = meta.get(p.name.toLowerCase());
+    const img = PRODUCT_IMAGES[p.name];
+    const patch: Parameters<typeof updateProduct>[1] = {};
+
+    if (p.item_number == null && m && !taken.has(m.pos)) {
+      patch.item_number = m.pos;
+      patch.sort_order = m.pos;
+      taken.add(m.pos);
+    }
+    if ((!p.category || p.category === "Other") && m) patch.category = m.category;
+    if (!p.image_url && img) patch.image_url = img;
+
+    if (Object.keys(patch).length > 0) {
+      try {
+        updateProduct(p.id, patch);
+        fixed += 1;
+      } catch {
+        /* skip on any unique-index race */
+      }
+    }
+  }
+  if (fixed > 0) logger.info({ fixed }, "Backfilled catalogue metadata");
+  return fixed;
 }

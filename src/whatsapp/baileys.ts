@@ -27,7 +27,7 @@ import {
   cancelCheckout,
 } from "./checkout";
 import { assistantReply } from "./assistant";
-import { getCustomer } from "../db/customers";
+import { getCustomer, touchCustomer, setProfilePic } from "../db/customers";
 import { setMessenger } from "./registry";
 import type { Messenger } from "./types";
 
@@ -45,6 +45,39 @@ const CART_WORDS = new Set(["cart", "my cart", "view cart", "basket"]);
 function toJid(waId: string): string {
   if (waId.includes("@")) return waId;
   return `${waId.replace(/^\+/, "")}@s.whatsapp.net`;
+}
+
+/**
+ * Resolves the customer's real phone number. Newer WhatsApp delivers some chats
+ * with a privacy "@lid" id instead of the phone number; Baileys exposes the real
+ * phone jid via remoteJidAlt / participantAlt, so we prefer any @s.whatsapp.net
+ * candidate and fall back to the chat id only if none is available.
+ */
+function resolveNumber(msg: WAMessage): string {
+  const key = msg.key as unknown as Record<string, string | undefined>;
+  for (const j of [key.remoteJidAlt, key.remoteJid, key.participantAlt, key.participant]) {
+    if (typeof j === "string" && j.endsWith("@s.whatsapp.net")) {
+      return j.split("@")[0].split(":")[0];
+    }
+  }
+  return (key.remoteJid ?? "").split("@")[0].split(":")[0];
+}
+
+/** Best-effort download of the customer's WhatsApp profile photo into /uploads. */
+async function fetchAvatar(sock: WASocket, chatJid: string, number: string): Promise<void> {
+  try {
+    const url = await sock.profilePictureUrl(chatJid, "image");
+    if (!url) return;
+    const res = await fetch(url);
+    if (!res.ok) return;
+    const buf = Buffer.from(await res.arrayBuffer());
+    const dir = path.join(config.uploadDir, "avatars");
+    fs.mkdirSync(dir, { recursive: true });
+    fs.writeFileSync(path.join(dir, `${number}.jpg`), buf);
+    setProfilePic(number, `/uploads/avatars/${number}.jpg`);
+  } catch {
+    /* profile pic unavailable / private — ignore */
+  }
 }
 
 export async function startBaileys(): Promise<Messenger> {
@@ -145,9 +178,18 @@ async function handleIncoming(sock: WASocket, msg: WAMessage): Promise<void> {
     return;
   }
 
-  const customerWaId = remoteJid.split("@")[0];
+  const customerWaId = resolveNumber(msg);
   const customerName = msg.pushName ?? undefined;
   const m = msg.message;
+
+  // Remember the contact and grab their profile photo the first time we see them.
+  try {
+    const existing = getCustomer(customerWaId);
+    if (!existing) touchCustomer(customerWaId, customerName ?? null);
+    if (!existing?.profile_pic_url) void fetchAvatar(sock, remoteJid, customerWaId);
+  } catch {
+    /* non-fatal */
+  }
 
   // 1) Native WhatsApp catalogue order (cart checkout).
   const orderMessage = m.orderMessage;

@@ -1,0 +1,76 @@
+<%- include('partials/head') %>
+<%- include('partials/nav') %>
+<main class="container">
+  <a class="back" href="/customers">← All customers</a>
+
+  <div class="cust-profile">
+    <% if (customer.profile_pic_url) { %>
+      <img class="avatar avatar-lg" src="<%= customer.profile_pic_url %>" alt="" />
+    <% } else { %>
+      <div class="avatar avatar-lg avatar-fallback"><%= (customer.name || customer.wa_id || '?').trim().charAt(0).toUpperCase() %></div>
+    <% } %>
+    <div>
+      <h1><%= customer.name || customer.wa_id %></h1>
+      <p class="muted"><%= customer.wa_id %><% if (customer.email) { %> · <%= customer.email %><% } %></p>
+      <div class="btn-row">
+        <a class="btn btn-sm" href="tel:+<%= customer.wa_id %>">📞 Call</a>
+        <a class="btn btn-sm" href="https://wa.me/<%= customer.wa_id %>" target="_blank" rel="noopener">💬 WhatsApp</a>
+        <a class="btn btn-sm" href="/chat/<%= customer.wa_id %>" target="_blank" rel="noopener">↗ Pop-out chat</a>
+        <a class="btn btn-sm" href="/orders/new?wa=<%= customer.wa_id %>">＋ New order</a>
+      </div>
+    </div>
+  </div>
+
+  <div class="stats">
+    <div class="stat s-mint"><div class="n"><%= customer.orders_count %></div><div class="l">Orders</div></div>
+    <div class="stat s-pink"><div class="n"><%= formatMoney(spent) %></div><div class="l">Total spent</div></div>
+    <div class="stat s-sky"><div class="n"><%= orders.length ? formatMoney(Math.round(spent / Math.max(1, orders.filter(function(o){return o.paid_at && o.status !== 'cancelled';}).length))) : '—' %></div><div class="l">Avg paid order</div></div>
+  </div>
+
+  <% if (customer.address) { %>
+    <p>🏠 <%= customer.address %></p>
+  <% } %>
+  <% if (customer.latitude) { %>
+    <p>📍 <a href="https://maps.google.com/?q=<%= customer.latitude %>,<%= customer.longitude %>" target="_blank" rel="noopener">Saved delivery location</a></p>
+  <% } %>
+
+  <div class="detail-grid">
+    <section class="panel">
+      <h2>Orders</h2>
+      <% if (orders.length === 0) { %>
+        <p class="muted">No orders yet.</p>
+      <% } else { %>
+        <table class="lines">
+          <% orders.forEach(function(o){ %>
+            <tr class="clickable" onclick="location.href='/orders/<%= o.id %>'">
+              <td>#<%= o.id %></td>
+              <td><span class="badge status-<%= o.status %>"><%= statusLabel(o.status) %></span></td>
+              <td class="r"><%= formatMoney(o.total_paise) %></td>
+              <td class="muted"><%= o.created_at %></td>
+            </tr>
+          <% }) %>
+        </table>
+      <% } %>
+    </section>
+
+    <section class="panel">
+      <div class="panel-head">
+        <h2>Recent chat</h2>
+        <a class="btn btn-sm" href="/chat/<%= customer.wa_id %>">Open full chat →</a>
+      </div>
+      <% if (!messages || messages.length === 0) { %>
+        <p class="muted">No messages logged yet.</p>
+      <% } else { %>
+        <div class="chat">
+          <% messages.forEach(function(msg){ %>
+            <div class="bubble bubble-<%= msg.direction %>">
+              <div class="bubble-body"><%= msg.body %></div>
+              <div class="bubble-time"><%= msg.created_at %></div>
+            </div>
+          <% }) %>
+        </div>
+      <% } %>
+    </section>
+  </div>
+</main>
+<%- include('partials/foot') %>

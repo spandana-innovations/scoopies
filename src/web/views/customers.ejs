@@ -1,0 +1,49 @@
+<%- include('partials/head') %>
+<%- include('partials/nav') %>
+<main class="container">
+  <div class="eyebrow">Clients</div>
+  <h1>Customers</h1>
+  <p class="sub">Everyone who's ordered or chatted — search, sort, and open a profile.</p>
+
+  <form method="get" action="/customers" class="toolbar">
+    <input type="search" name="q" value="<%= q %>" placeholder="Search name, number or email…" />
+    <div class="sortchips">
+      <% sorts.forEach(function(s){ %>
+        <a class="chip <%= sort === s.key ? 'chip-on' : '' %>"
+           href="/customers?sort=<%= s.key %><%= q ? '&q=' + encodeURIComponent(q) : '' %>"><%= s.label %></a>
+      <% }) %>
+    </div>
+    <button class="btn">Search</button>
+  </form>
+
+  <% if (customers.length === 0) { %>
+    <p class="empty">No customers<%= q ? ' match “' + q + '”' : ' yet' %>.</p>
+  <% } else { %>
+    <div class="table-wrap">
+      <table class="grid-table">
+        <thead>
+          <tr><th></th><th>Name</th><th>Number</th><th class="r">Orders</th><th class="r">Spent</th><th>Last order</th></tr>
+        </thead>
+        <tbody>
+          <% customers.forEach(function(c){ %>
+            <tr onclick="location.href='/customers/<%= c.wa_id %>'" class="clickable">
+              <td>
+                <% if (c.profile_pic_url) { %>
+                  <img class="avatar avatar-sm" src="<%= c.profile_pic_url %>" alt="" />
+                <% } else { %>
+                  <div class="avatar avatar-sm avatar-fallback"><%= (c.name || c.wa_id || '?').trim().charAt(0).toUpperCase() %></div>
+                <% } %>
+              </td>
+              <td><strong><%= c.name || '—' %></strong><% if (c.email) { %><br /><span class="muted"><%= c.email %></span><% } %></td>
+              <td><%= c.wa_id %></td>
+              <td class="r"><%= c.orders_count %></td>
+              <td class="r"><%= formatMoney(c.spent_paise) %></td>
+              <td class="muted"><%= c.last_order_at || '—' %></td>
+            </tr>
+          <% }) %>
+        </tbody>
+      </table>
+    </div>
+  <% } %>
+</main>
+<%- include('partials/foot') %>

@@ -122,6 +122,8 @@ export function migrate(db: Database.Database): void {
   ensureColumn(db, "orders", "customer_email", "TEXT");
   ensureColumn(db, "orders", "latitude", "REAL");
   ensureColumn(db, "orders", "longitude", "REAL");
+
+  ensureColumn(db, "customers", "profile_pic_url", "TEXT");
 }
 
 /** Adds a column to a table if it does not already exist (idempotent). */

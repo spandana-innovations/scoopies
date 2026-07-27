@@ -7,8 +7,15 @@ import { startWhatsApp } from "./whatsapp";
 async function main(): Promise<void> {
   logger.info({ env: config.env }, `Starting ${config.shopName}`);
 
-  // 1. Open + migrate the database.
+  // 1. Open + migrate the database, then backfill catalogue metadata (category,
+  //    item numbers, images) for any products imported before those existed.
   getDb();
+  try {
+    const { backfillCatalogueMeta } = await import("./services/catalogueImport");
+    backfillCatalogueMeta();
+  } catch (err) {
+    logger.error({ err }, "Catalogue backfill failed");
+  }
 
   // 2. Start the staff dashboard (works even before WhatsApp is linked).
   startServer();

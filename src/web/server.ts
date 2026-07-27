@@ -23,6 +23,9 @@ import { productsRouter } from "./routes/products";
 import { staffRouter } from "./routes/staff";
 import { accountRouter } from "./routes/account";
 import { settingsRouter } from "./routes/settings";
+import { customersRouter } from "./routes/customers";
+import { reportsRouter } from "./routes/reports";
+import { chatRouter } from "./routes/chat";
 
 /**
  * Ensures there is at least one admin. On a fresh database this creates the
@@ -101,6 +104,9 @@ export function createServer(): express.Express {
   app.use(authRouter);
   app.use(ordersRouter);
   app.use(productsRouter);
+  app.use(customersRouter);
+  app.use(reportsRouter);
+  app.use(chatRouter);
   app.use(staffRouter);
   app.use(accountRouter);
   app.use(settingsRouter);

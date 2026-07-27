@@ -4,8 +4,11 @@
     <span class="brand-word"><%= shopName %></span>
   </a>
   <nav class="mainnav">
-    <a href="/" class="<%= path === '/' || path.startsWith('/orders') ? 'active' : '' %>">Orders</a>
+    <a href="/" class="<%= path === '/' || (path.startsWith('/orders') && path !== '/orders/new') ? 'active' : '' %>">Orders</a>
+    <a href="/archive" class="<%= path.startsWith('/archive') ? 'active' : '' %>">Archive</a>
+    <a href="/customers" class="<%= path.startsWith('/customers') || path.startsWith('/chat') ? 'active' : '' %>">Customers</a>
     <a href="/products" class="<%= path.startsWith('/products') ? 'active' : '' %>">Products</a>
+    <a href="/reports" class="<%= path.startsWith('/reports') ? 'active' : '' %>">Reports</a>
     <a href="/staff" class="<%= path.startsWith('/staff') ? 'active' : '' %>">Delivery</a>
     <a href="/account" class="<%= path.startsWith('/account') ? 'active' : '' %>">Account</a>
   </nav>

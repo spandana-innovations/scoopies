@@ -7,6 +7,23 @@ export function getCustomer(waId: string): Customer | undefined {
     .get(waId) as Customer | undefined;
 }
 
+/** Insert a bare contact row the first time we see a number (keeps a saved name). */
+export function touchCustomer(waId: string, name?: string | null): void {
+  if (!getCustomer(waId)) {
+    getDb()
+      .prepare("INSERT INTO customers (wa_id, name) VALUES (?, ?)")
+      .run(waId, name ?? null);
+  }
+}
+
+export function setProfilePic(waId: string, url: string): void {
+  getDb()
+    .prepare(
+      "UPDATE customers SET profile_pic_url = ?, updated_at = datetime('now') WHERE wa_id = ?"
+    )
+    .run(url, waId);
+}
+
 /**
  * Creates or updates a customer profile. Only provided (non-undefined) fields
  * overwrite; this lets us remember a returning customer's name/email/address so
@@ -55,4 +72,41 @@ export function upsertCustomer(input: {
     });
   }
   return getCustomer(input.wa_id)!;
+}
+
+export interface CustomerRow extends Customer {
+  spent_paise: number;
+  last_order_at: string | null;
+}
+
+/** Customer list for the CRM page, with total spend and last-order time. */
+export function listCustomers(opts?: { q?: string; sort?: string }): CustomerRow[] {
+  const sortMap: Record<string, string> = {
+    recent: "COALESCE(last_order_at, c.updated_at) DESC",
+    spend: "spent_paise DESC",
+    orders: "c.orders_count DESC",
+    name: "c.name COLLATE NOCASE ASC",
+  };
+  const orderBy = sortMap[opts?.sort ?? "recent"] ?? sortMap.recent;
+  const q = (opts?.q ?? "").trim();
+  const where = q ? "WHERE c.name LIKE @like OR c.wa_id LIKE @like OR c.email LIKE @like" : "";
+  return getDb()
+    .prepare(
+      `SELECT c.*,
+         COALESCE((SELECT SUM(total_paise) FROM orders o
+                   WHERE o.customer_wa_id = c.wa_id AND o.paid_at IS NOT NULL AND o.status != 'cancelled'), 0) AS spent_paise,
+         (SELECT MAX(created_at) FROM orders o WHERE o.customer_wa_id = c.wa_id) AS last_order_at
+       FROM customers c
+       ${where}
+       ORDER BY ${orderBy}
+       LIMIT 300`
+    )
+    .all({ like: `%${q}%` }) as CustomerRow[];
+}
+
+/** All orders for one customer (newest first). */
+export function customerOrders(waId: string) {
+  return getDb()
+    .prepare("SELECT * FROM orders WHERE customer_wa_id = ? ORDER BY created_at DESC LIMIT 100")
+    .all(waId) as import("../domain/types").Order[];
 }
