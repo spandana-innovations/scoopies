@@ -17,6 +17,7 @@ export interface Messenger {
 export interface IncomingOrder {
   customerWaId: string;
   customerName?: string;
+  customerEmail?: string;
   lines: {
     /** Catalogue reference the connector could resolve (product id / sku), if any. */
     productRef?: string;
@@ -25,4 +26,8 @@ export interface IncomingOrder {
     unitPricePaise?: number;
   }[];
   note?: string;
+  fulfilment?: "pickup" | "delivery";
+  deliveryAddress?: string | null;
+  latitude?: number | null;
+  longitude?: number | null;
 }

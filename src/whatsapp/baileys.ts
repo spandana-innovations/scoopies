@@ -19,6 +19,15 @@ import { shopName } from "../services/settings";
 import { createOrderFromCart } from "../services/orderService";
 import { parseNativeOrder, parseTextCart, type RawOrderProduct } from "./cartParser";
 import { getCart, addToCart, clearCart, cartTotalPaise } from "./cartStore";
+import {
+  isCheckingOut,
+  startCheckout,
+  handleCheckoutText,
+  handleCheckoutLocation,
+  cancelCheckout,
+} from "./checkout";
+import { assistantReply } from "./assistant";
+import { getCustomer } from "../db/customers";
 import { setMessenger } from "./registry";
 import type { Messenger } from "./types";
 
@@ -159,7 +168,26 @@ async function handleIncoming(sock: WASocket, msg: WAMessage): Promise<void> {
     return;
   }
 
-  // 2) Text: greeting/menu commands, or a free-text order.
+  // 2) Location share — used to capture a delivery pin during checkout.
+  const loc = m.locationMessage;
+  if (loc && typeof loc.degreesLatitude === "number") {
+    logMessage({ customer_wa_id: customerWaId, direction: "in", body: "📍 Shared location", kind: "text" });
+    const result = handleCheckoutLocation(
+      customerWaId,
+      loc.degreesLatitude,
+      loc.degreesLongitude ?? 0
+    );
+    if (result) {
+      for (const msg of result.replies) await sock.sendMessage(remoteJid, { text: msg });
+    } else {
+      await sock.sendMessage(remoteJid, {
+        text: "Thanks for the location! Send *menu* to start an order, and I'll ask for it at checkout. 🍦",
+      });
+    }
+    return;
+  }
+
+  // 3) Text: greeting/menu commands, or a free-text order.
   const text = extractText(m);
   if (text) {
     logMessage({ customer_wa_id: customerWaId, direction: "in", body: text, kind: "text" });
@@ -238,18 +266,44 @@ async function handleText(
 ): Promise<void> {
   const trimmed = text.trim();
   const lower = trimmed.toLowerCase();
+  const send = (t: string) => sock.sendMessage(remoteJid, { text: t });
+
+  // ── Mid-checkout: route everything through the checkout flow ──
+  if (isCheckingOut(customerWaId)) {
+    if (CANCEL_WORDS.has(lower)) {
+      cancelCheckout(customerWaId);
+      clearCart(customerWaId);
+      await send("No problem — I've cancelled that. Send *menu* whenever you'd like to start again. 🍦");
+      return;
+    }
+    const result = handleCheckoutText(customerWaId, trimmed);
+    for (const msg of result.replies) await send(msg);
+    if (result.done) {
+      const lines = getCart(customerWaId);
+      clearCart(customerWaId);
+      await createOrderFromCart({
+        customerWaId,
+        customerName: result.done.name ?? customerName ?? undefined,
+        customerEmail: result.done.email ?? undefined,
+        lines,
+        fulfilment: result.done.fulfilment,
+        deliveryAddress: result.done.address,
+        latitude: result.done.latitude,
+        longitude: result.done.longitude,
+      });
+    }
+    return;
+  }
 
   // Greeting → friendly welcome.
   if (GREETINGS.has(lower)) {
-    await sock.sendMessage(remoteJid, { text: welcomeText() });
+    await send(welcomeText());
     return;
   }
 
   // Menu → send the catalogue (split across messages).
   if (MENU_WORDS.has(lower)) {
-    for (const msg of menuMessages()) {
-      await sock.sendMessage(remoteJid, { text: msg });
-    }
+    for (const msg of menuMessages()) await send(msg);
     return;
   }
 
@@ -260,53 +314,61 @@ async function handleText(
     return;
   }
 
-  // CONFIRM → turn the cart into an order and send the payment prompt.
+  // CONFIRM → begin checkout (fulfilment → address → confirm details).
   if (CONFIRM_WORDS.has(lower)) {
     const cart = getCart(customerWaId);
     if (cart.length === 0) {
-      await sock.sendMessage(remoteJid, {
-        text: "Your cart is empty. Send *menu* to browse, then add items before confirming. 🍦",
-      });
+      await send("Your cart is empty. Send *menu* to browse, then add items before confirming. 🍦");
       return;
     }
-    clearCart(customerWaId);
-    // createOrderFromCart sends the order confirmation + payment prompt itself.
-    await createOrderFromCart({ customerWaId, customerName, lines: cart });
+    const profile = getCustomer(customerWaId);
+    const result = startCheckout(customerWaId, cart, {
+      name: profile?.name ?? customerName ?? null,
+      email: profile?.email ?? null,
+      address: profile?.address ?? null,
+      returning: !!(profile && profile.orders_count > 0),
+    });
+    for (const msg of result.replies) await send(msg);
     return;
   }
 
   // CANCEL → empty the cart.
   if (CANCEL_WORDS.has(lower)) {
     clearCart(customerWaId);
-    await sock.sendMessage(remoteJid, {
-      text: "🧹 Cart cleared. Send *menu* whenever you'd like to start a new order.",
-    });
+    await send("🧹 Cart cleared. Send *menu* whenever you'd like to start a new order.");
     return;
   }
 
   // CART → show the current cart.
   if (CART_WORDS.has(lower)) {
-    await sock.sendMessage(remoteJid, { text: cartText(getCart(customerWaId)) });
+    await send(cartText(getCart(customerWaId)));
     return;
   }
 
-  // Otherwise, try to read items (by number or name) and ADD them to the cart.
+  // Try to read items (by number or name) and ADD them to the cart.
   const lines = parseTextCart(trimmed);
   if (lines.length > 0) {
     const cart = addToCart(customerWaId, lines);
-    await sock.sendMessage(remoteJid, { text: cartText(cart) });
+    await send(cartText(cart));
+    return;
+  }
+
+  // Natural questions: "what's popular", "chocolate?", "fruit flavours", etc.
+  const smart = assistantReply(trimmed);
+  if (smart) {
+    await send(smart);
     return;
   }
 
   // Fallback help — never creates an order.
-  await sock.sendMessage(remoteJid, {
-    text:
-      `Sorry, I didn't quite catch that. Here's how to order:\n\n` +
+  await send(
+    `Sorry, I didn't quite catch that. Here's how to order:\n\n` +
       `📋 Send *menu* to see items with numbers\n` +
       `➕ Add items by number, e.g. *item 2 x 5, item 34 x 3*\n` +
       `   …or by name, e.g. *2 Vanilla Konero, 1 Cassata Slice*\n` +
-      `✅ Then reply *CONFIRM* to place your order`,
-  });
+      `💬 Or ask me things like *what's popular* or *chocolate flavours*\n` +
+      `✅ Then reply *CONFIRM* to place your order`
+  );
 }
 
 function welcomeText(): string {

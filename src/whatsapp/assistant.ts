@@ -1,0 +1,97 @@
+import { listProducts } from "../db/products";
+import { formatMoney } from "../utils/money";
+import type { Product } from "../domain/types";
+
+/**
+ * Lightweight, keyword-based conversational helper so the bot can answer casual
+ * questions like "what's nice in chocolate?", "any fruit flavours?", "what's
+ * popular?" or "do you have kaju malai?" — without any external AI. Returns a
+ * friendly reply, or null if the message isn't a browse/question it can handle
+ * (so it falls through to the ordering logic).
+ */
+
+// A curated set of crowd-pleasers, matched by exact name where they exist.
+const POPULAR = [
+  "Butterscotch Konero",
+  "Chocolate Konero",
+  "Kaju Malai Konero",
+  "Matka Kulfi",
+  "Cassata Slice",
+  "Belgian Chocolate 800ml",
+  "Alphonso Mango Family Pack 4L",
+  "Tripple Sundae",
+];
+
+const FRUIT_WORDS = [
+  "mango", "strawberry", "ananaas", "pineapple", "muskmelon", "chikku",
+  "sapota", "black currant", "blackcurrant", "anjeer", "fig", "seethaphal",
+  "custard apple", "jackfruit", "raspberry", "fruit",
+];
+
+function fmt(products: Product[], limit = 12): string {
+  return products
+    .slice(0, limit)
+    .map((p) => `${p.item_number ?? "•"}. ${p.name} — ${formatMoney(p.price_paise)}`)
+    .join("\n");
+}
+
+function orderHint(): string {
+  return `\n\nTo add one, reply with its number, e.g. *item 12 x 1*.`;
+}
+
+export function assistantReply(text: string): string | null {
+  const lower = text.trim().toLowerCase();
+  if (!lower) return null;
+  // Leave explicit orders ("2 vanilla", "item 5 x 3") to the ordering logic.
+  if (/^\d/.test(lower) || lower.startsWith("item")) return null;
+
+  const isQuestion =
+    lower.includes("?") ||
+    /^(what|which|whats|what's|do you|any|got|have|show|tell|recommend|suggest|is there|hows|how's)\b/.test(lower);
+  const catalogue = listProducts();
+  if (catalogue.length === 0) return null;
+
+  const has = (re: RegExp) => re.test(lower);
+
+  // Recommendations / popular / best.
+  if (has(/\b(popular|best|bestsell|recommend|suggest|nice|good|top|favourite|favorite|what should|whats good|what's good|speciality|specialty)\b/)) {
+    const picks = POPULAR.map((n) => catalogue.find((p) => p.name.toLowerCase() === n.toLowerCase())).filter(
+      (p): p is Product => Boolean(p)
+    );
+    const list = picks.length ? picks : catalogue.slice(0, 8);
+    return `😋 Our most-loved picks:\n${fmt(list)}${orderHint()}`;
+  }
+
+  // New / latest / special.
+  if (has(/\b(new|latest|special|season|seasonal)\b/)) {
+    return `✨ Fresh favourites right now:\n${fmt(catalogue.filter((p) => /konero|ideo|belgian|madagascar|persian|cassata/i.test(p.name)), 8)}${orderHint()}`;
+  }
+
+  // Chocolate.
+  if (has(/\b(chocolate|choco|chocolatey|chocolaty)\b/) && (isQuestion || lower === "chocolate" || lower === "choco")) {
+    const items = catalogue.filter((p) => /choco|chocolate|belgian/i.test(p.name));
+    if (items.length) return `🍫 Our chocolate range:\n${fmt(items)}${orderHint()}`;
+  }
+
+  // Fruit / fruity.
+  if (has(/\b(fruit|fruity|fruits)\b/) && (isQuestion || /^(fruit|fruity|fruits)$/.test(lower))) {
+    const items = catalogue.filter((p) => FRUIT_WORDS.some((w) => p.name.toLowerCase().includes(w)));
+    if (items.length) return `🍓 Our fruit flavours:\n${fmt(items)}${orderHint()}`;
+  }
+
+  // Flavour keyword search (only for questions or single/short phrases).
+  if (isQuestion || lower.split(/\s+/).length <= 3) {
+    const words = lower.replace(/[?.!]/g, "").split(/\s+/).filter((w) => w.length >= 4);
+    for (const w of words) {
+      const items = catalogue.filter((p) => p.name.toLowerCase().includes(w));
+      if (items.length) {
+        return `Here's what we have for "${w}":\n${fmt(items)}${orderHint()}`;
+      }
+    }
+    if (isQuestion) {
+      return `Send *menu* to see everything, or ask me for something like *chocolate*, *fruit* or *what's popular*. 🍦`;
+    }
+  }
+
+  return null;
+}

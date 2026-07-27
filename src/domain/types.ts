@@ -60,9 +60,12 @@ export interface Order {
   id: number;
   customer_wa_id: string; // WhatsApp id / phone of the customer
   customer_name: string | null;
+  customer_email: string | null;
   status: OrderStatus;
   fulfilment_type: FulfilmentType | null;
   delivery_address: string | null;
+  latitude: number | null;
+  longitude: number | null;
   delivery_staff_id: number | null;
   total_paise: number;
   note: string | null;
@@ -70,6 +73,18 @@ export interface Order {
   updated_at: string;
   paid_at: string | null;
   completed_at: string | null;
+}
+
+export interface Customer {
+  wa_id: string;
+  name: string | null;
+  email: string | null;
+  address: string | null;
+  latitude: number | null;
+  longitude: number | null;
+  orders_count: number;
+  created_at: string;
+  updated_at: string;
 }
 
 export interface OrderItem {

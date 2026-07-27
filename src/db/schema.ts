@@ -73,6 +73,18 @@ export function migrate(db: Database.Database): void {
       created_at  TEXT    NOT NULL DEFAULT (datetime('now'))
     );
 
+    CREATE TABLE IF NOT EXISTS customers (
+      wa_id       TEXT PRIMARY KEY,
+      name        TEXT,
+      email       TEXT,
+      address     TEXT,
+      latitude    REAL,
+      longitude   REAL,
+      orders_count INTEGER NOT NULL DEFAULT 0,
+      created_at  TEXT NOT NULL DEFAULT (datetime('now')),
+      updated_at  TEXT NOT NULL DEFAULT (datetime('now'))
+    );
+
     CREATE TABLE IF NOT EXISTS messages (
       id             INTEGER PRIMARY KEY AUTOINCREMENT,
       customer_wa_id TEXT    NOT NULL,
@@ -106,6 +118,10 @@ export function migrate(db: Database.Database): void {
   ensureColumn(db, "delivery_staff", "email", "TEXT");
   ensureColumn(db, "delivery_staff", "id_type", "TEXT");
   ensureColumn(db, "delivery_staff", "id_number", "TEXT");
+
+  ensureColumn(db, "orders", "customer_email", "TEXT");
+  ensureColumn(db, "orders", "latitude", "REAL");
+  ensureColumn(db, "orders", "longitude", "REAL");
 }
 
 /** Adds a column to a table if it does not already exist (idempotent). */

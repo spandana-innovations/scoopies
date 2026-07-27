@@ -18,14 +18,23 @@ interface NewOrderItem {
 export function createOrder(input: {
   customer_wa_id: string;
   customer_name?: string | null;
+  customer_email?: string | null;
   items: NewOrderItem[];
   note?: string | null;
+  fulfilment_type?: FulfilmentType | null;
+  delivery_address?: string | null;
+  latitude?: number | null;
+  longitude?: number | null;
 }): OrderWithItems {
   const db = getDb();
 
   const insertOrder = db.prepare(
-    `INSERT INTO orders (customer_wa_id, customer_name, status, total_paise, note)
-     VALUES (@customer_wa_id, @customer_name, @status, 0, @note)`
+    `INSERT INTO orders
+       (customer_wa_id, customer_name, customer_email, status, total_paise, note,
+        fulfilment_type, delivery_address, latitude, longitude)
+     VALUES
+       (@customer_wa_id, @customer_name, @customer_email, @status, 0, @note,
+        @fulfilment_type, @delivery_address, @latitude, @longitude)`
   );
   const insertItem = db.prepare(
     `INSERT INTO order_items
@@ -37,8 +46,13 @@ export function createOrder(input: {
     const info = insertOrder.run({
       customer_wa_id: input.customer_wa_id,
       customer_name: input.customer_name ?? null,
+      customer_email: input.customer_email ?? null,
       status: ORDER_STATUS.PENDING_PAYMENT,
       note: input.note ?? null,
+      fulfilment_type: input.fulfilment_type ?? null,
+      delivery_address: input.delivery_address ?? null,
+      latitude: input.latitude ?? null,
+      longitude: input.longitude ?? null,
     });
     const orderId = Number(info.lastInsertRowid);
 

@@ -12,7 +12,8 @@ import {
 import { canTransition, customerNotification, isTerminal } from "../domain/status";
 import * as ordersRepo from "../db/orders";
 import * as productsRepo from "../db/products";
-import { buildUpiQrPng } from "../payments/upi";
+import { upsertCustomer } from "../db/customers";
+import { buildUpiQrPng, buildPlaceholderQrPng } from "../payments/upi";
 import { getMessenger } from "../whatsapp/registry";
 import type { IncomingOrder } from "../whatsapp/types";
 
@@ -45,8 +46,24 @@ export async function createOrderFromCart(
   const order = ordersRepo.createOrder({
     customer_wa_id: incoming.customerWaId,
     customer_name: incoming.customerName ?? null,
+    customer_email: incoming.customerEmail ?? null,
     items,
     note: incoming.note ?? null,
+    fulfilment_type: incoming.fulfilment ?? null,
+    delivery_address: incoming.deliveryAddress ?? null,
+    latitude: incoming.latitude ?? null,
+    longitude: incoming.longitude ?? null,
+  });
+
+  // Remember the customer so a returning order just needs confirmation.
+  upsertCustomer({
+    wa_id: incoming.customerWaId,
+    name: incoming.customerName ?? undefined,
+    email: incoming.customerEmail ?? undefined,
+    address: incoming.deliveryAddress ?? undefined,
+    latitude: incoming.latitude ?? undefined,
+    longitude: incoming.longitude ?? undefined,
+    incrementOrders: true,
   });
 
   logger.info(
@@ -77,12 +94,16 @@ export async function sendPaymentRequest(order: OrderWithItems): Promise<void> {
   const summary = formatOrderSummary(order);
 
   if (!settings.upiVpa()) {
-    // No UPI configured yet — send the summary as text so nothing silently fails.
-    await messenger.sendText(
-      order.customer_wa_id,
-      `${summary}\n\nOur team will share payment details shortly, and we'll confirm your order once payment is received. 🍦`
-    );
-    logger.warn({ orderId: order.id }, "UPI not configured; sent text-only summary");
+    // No real UPI configured yet — still send a (sample) QR image so the flow
+    // ends with a payment prompt. Swaps to the real QR once a VPA is set.
+    const png = await buildPlaceholderQrPng(`ORDER${order.id}`);
+    const caption =
+      `${summary}\n\n` +
+      `💳 *Sample payment QR* — Total *${formatMoney(order.total_paise)}*.\n` +
+      `Our live UPI QR will appear here once payment is set up; for now our team ` +
+      `will share payment details and confirm your order. 🍦`;
+    await messenger.sendImage(order.customer_wa_id, png, caption);
+    logger.warn({ orderId: order.id }, "UPI not configured; sent sample QR image");
     return;
   }
 

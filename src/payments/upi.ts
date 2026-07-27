@@ -48,3 +48,17 @@ export async function buildUpiQrPng(params: {
   });
   return { uri, png };
 }
+
+/**
+ * A placeholder QR image used before a real UPI VPA is configured, so the
+ * checkout flow still ends with a payment image. It encodes a harmless sample
+ * string (not a real payment) — the caption makes clear it's a sample.
+ */
+export async function buildPlaceholderQrPng(reference?: string): Promise<Buffer> {
+  return QRCode.toBuffer(`SAMPLE-PAYMENT-${reference ?? "SETUP-PENDING"}`, {
+    type: "png",
+    errorCorrectionLevel: "M",
+    margin: 2,
+    width: 512,
+  });
+}

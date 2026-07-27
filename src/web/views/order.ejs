@@ -31,7 +31,16 @@
     <section class="panel">
       <h2>Customer</h2>
       <p><strong><%= order.customer_name || '—' %></strong><br />
-        <a href="https://wa.me/<%= order.customer_wa_id %>" target="_blank" rel="noopener"><%= order.customer_wa_id %></a></p>
+        📞 <a href="https://wa.me/<%= order.customer_wa_id %>" target="_blank" rel="noopener"><%= order.customer_wa_id %></a>
+        <% if (order.customer_email) { %><br />📧 <%= order.customer_email %><% } %>
+      </p>
+      <% if (order.fulfilment_type) { %>
+        <p><strong><%= order.fulfilment_type === 'delivery' ? '🛵 Delivery' : '🏪 Pickup' %></strong></p>
+      <% } %>
+      <% if (order.delivery_address) { %><p>🏠 <%= order.delivery_address %></p><% } %>
+      <% if (order.latitude) { %>
+        <p>📍 <a href="https://maps.google.com/?q=<%= order.latitude %>,<%= order.longitude %>" target="_blank" rel="noopener">Open location in Maps</a></p>
+      <% } %>
       <p class="muted">Created <%= order.created_at %></p>
       <% if (order.paid_at) { %><p class="muted">Paid <%= order.paid_at %></p><% } %>
       <% if (order.completed_at) { %><p class="muted">Completed <%= order.completed_at %></p><% } %>
