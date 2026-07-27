@@ -1,0 +1,13 @@
+[Unit]
+Description=Check for new Scoopie's commits every 2 minutes and auto-deploy
+
+[Timer]
+# First run shortly after boot, then every 2 minutes after each run finishes.
+OnBootSec=2min
+OnUnitActiveSec=2min
+# If the machine was off when a run was due, catch up on the next boot.
+Persistent=true
+Unit=scoopies-deploy.service
+
+[Install]
+WantedBy=timers.target

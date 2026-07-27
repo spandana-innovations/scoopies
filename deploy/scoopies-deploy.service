@@ -1,0 +1,13 @@
+[Unit]
+Description=Scoopie's auto-deploy (pull the branch and rebuild on change)
+After=network-online.target docker.service
+Wants=network-online.target
+Requires=docker.service
+
+[Service]
+Type=oneshot
+User=ubuntu
+WorkingDirectory=/home/ubuntu/scoopies
+ExecStart=/home/ubuntu/scoopies/scripts/deploy.sh
+# Give a build enough time on the small free-tier instance.
+TimeoutStartSec=900
