@@ -2,7 +2,7 @@ import { getProductBySku, createProduct, updateProduct } from "../db/products";
 import { rupeesToPaise } from "../utils/money";
 import { logger } from "../utils/logger";
 
-const DEFAULT_STOCK = 100;
+const DEFAULT_STOCK = 50;
 
 export interface ImportResult {
   created: number;
