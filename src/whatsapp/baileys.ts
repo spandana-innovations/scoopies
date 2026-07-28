@@ -27,7 +27,7 @@ import {
   cancelCheckout,
 } from "./checkout";
 import { assistantReply } from "./assistant";
-import { getCustomer, touchCustomer, setProfilePic } from "../db/customers";
+import { getCustomer, touchCustomer, setProfilePic, setChatJid } from "../db/customers";
 import { setMessenger } from "./registry";
 import type { Messenger } from "./types";
 
@@ -40,11 +40,29 @@ const MENU_WORDS = new Set(["menu", "catalogue", "catalog", "list", "items", "fl
 const CONFIRM_WORDS = new Set(["confirm", "yes", "y", "place order", "checkout", "done", "order now", "confirm order"]);
 const CANCEL_WORDS = new Set(["cancel", "clear", "reset", "empty", "start over"]);
 const CART_WORDS = new Set(["cart", "my cart", "view cart", "basket"]);
+const CATEGORY_WORDS = new Set(["categories", "category", "sections", "browse"]);
 
 /** Convert a stored number (or full jid) into a sendable WhatsApp jid. */
 function toJid(waId: string): string {
   if (waId.includes("@")) return waId;
   return `${waId.replace(/^\+/, "")}@s.whatsapp.net`;
+}
+
+/**
+ * Resolve the jid to actually deliver to. Prefers the exact chat jid we saved
+ * when the customer messaged us (correct for modern privacy "@lid" chats, where
+ * a reconstructed number@s.whatsapp.net would not deliver); falls back to the
+ * plain number. This is why manual dashboard replies now reach the phone.
+ */
+function toSendJid(waId: string): string {
+  if (waId.includes("@")) return waId;
+  try {
+    const c = getCustomer(waId);
+    if (c?.chat_jid) return c.chat_jid;
+  } catch {
+    /* fall through */
+  }
+  return toJid(waId);
 }
 
 /**
@@ -153,11 +171,11 @@ export async function startBaileys(): Promise<Messenger> {
   const messenger: Messenger = {
     isReady: () => ready,
     async sendText(waId, text) {
-      await sock.sendMessage(toJid(waId), { text });
+      await sock.sendMessage(toSendJid(waId), { text });
       logOut(waId, text, "text");
     },
     async sendImage(waId, image, caption) {
-      await sock.sendMessage(toJid(waId), { image, caption });
+      await sock.sendMessage(toSendJid(waId), { image, caption });
       logOut(waId, caption ?? "[image]", "image");
     },
   };
@@ -182,10 +200,11 @@ async function handleIncoming(sock: WASocket, msg: WAMessage): Promise<void> {
   const customerName = msg.pushName ?? undefined;
   const m = msg.message;
 
-  // Remember the contact and grab their profile photo the first time we see them.
+  // Remember the contact, the exact jid to reply to, and grab their photo.
   try {
     const existing = getCustomer(customerWaId);
     if (!existing) touchCustomer(customerWaId, customerName ?? null);
+    setChatJid(customerWaId, remoteJid);
     if (!existing?.profile_pic_url) void fetchAvatar(sock, remoteJid, customerWaId);
   } catch {
     /* non-fatal */
@@ -359,6 +378,17 @@ async function handleText(
     return;
   }
 
+  // Categories → show the category list; a category name/number → its items (#4).
+  if (CATEGORY_WORDS.has(lower)) {
+    await send(categoriesMessage());
+    return;
+  }
+  const catMsg = categorySelection(lower);
+  if (catMsg) {
+    await send(catMsg);
+    return;
+  }
+
   // "photo 12" / "pic 34" → send that item's picture.
   const photoReq = lower.match(/^(?:photo|pic|picture|image|show)\s*#?\s*(\d+)$/);
   if (photoReq) {
@@ -426,13 +456,45 @@ async function handleText(
 }
 
 function welcomeText(): string {
+  return `👋 Welcome to *${shopName()}*!\n\n` + categoriesMessage();
+}
+
+/** #4 The opening prompt: our menu categories, so customers pick a section first. */
+function categoriesMessage(): string {
+  const groups = listProductGroups();
+  if (groups.length === 0) {
+    return "Our menu is being set up — please check back shortly! 🍦";
+  }
+  const lines = groups.map((g, i) => `${i + 1}. ${g.category} (${g.items.length})`);
   return (
-    `👋 Welcome to *${shopName()}*!\n\n` +
-    `Here's how to order on WhatsApp:\n` +
-    `📋 Send *menu* to see our items (each has a number)\n` +
-    `➕ Add items, e.g. *item 2 x 5* or *2 Vanilla Konero*\n` +
-    `✅ Reply *CONFIRM* to place your order and get a payment QR\n\n` +
-    `You can also send *cart* to review, or *cancel* to start over.`
+    `🍨 *What are you craving today?*\n\n` +
+    lines.join("\n") +
+    `\n\nReply with a *category* name or its number to see those flavours, ` +
+    `or send *menu* for the full list.\n` +
+    `Add items by number (e.g. *item 2 x 5*), then reply *CONFIRM*.`
+  );
+}
+
+/** If the text is a category name or its number, return that category's items. */
+function categorySelection(lower: string): string | null {
+  const groups = listProductGroups();
+  if (groups.length === 0) return null;
+  let g = groups.find((x) => x.category.toLowerCase() === lower);
+  if (!g) {
+    const n = parseInt(lower, 10);
+    if (String(n) === lower && n >= 1 && n <= groups.length) g = groups[n - 1];
+  }
+  if (!g) return null;
+  const items = g.items.map(
+    (p) => `${p.item_number != null ? p.item_number + ". " : ""}${p.name} — ${formatMoney(p.price_paise)}`
+  );
+  const first = g.items.find((p) => p.item_number != null);
+  return (
+    `🍦 *${g.category}*\n\n` +
+    items.join("\n") +
+    `\n\nAdd by number` +
+    (first ? ` (e.g. *item ${first.item_number} x 2*)` : "") +
+    `, browse another category, or reply *CONFIRM* when you're done.`
   );
 }
 

@@ -43,6 +43,12 @@ export interface CheckoutResult {
 
 const sessions = new Map<string, Session>();
 const EMAIL_RE = /[a-zA-Z0-9._%+\-]+@[a-zA-Z0-9.\-]+\.[a-zA-Z]{2,}/;
+
+/** We serve India only — treat 91XXXXXXXXXX or a bare 10-digit mobile as local. */
+function isIndianNumber(n: string): boolean {
+  const d = n.replace(/\D/g, "");
+  return d.startsWith("91") ? d.length === 12 : d.length === 10;
+}
 const YES_RE = /^(yes|y|yep|yeah|correct|right|sure|ok|okay|confirm|all good|good|👍|✅)$/i;
 const SKIP_RE = /^(skip|no|nope|later|na|n\/?a|not now|no thanks)$/i;
 
@@ -172,11 +178,27 @@ function handleName(s: Session, raw: string): CheckoutResult {
 }
 
 function handlePhone(s: Session, raw: string, lower: string): CheckoutResult {
+  const digits = raw.replace(/[^\d]/g, "");
+
+  // #20 Foreign number: we serve India only — insist on a local contact number.
+  if (!isIndianNumber(s.waId) && !s.contactPhone) {
+    if (isIndianNumber(digits)) {
+      s.contactPhone = digits;
+      s.phoneConfirmed = true;
+      return proceed(s, "Thank you — we'll reach you on that number. 👍");
+    }
+    return {
+      replies: [
+        `We currently deliver within India 🇮🇳. Please share a valid *Indian mobile number* ` +
+          `(10 digits, or starting with +91) so our team can reach you.`,
+      ],
+    };
+  }
+
   if (YES_RE.test(lower)) {
     s.phoneConfirmed = true;
     return proceed(s, "Perfect. 👍");
   }
-  const digits = raw.replace(/[^\d]/g, "");
   if (digits.length >= 10) {
     s.contactPhone = digits;
     s.phoneConfirmed = true;
@@ -288,7 +310,13 @@ function promptFor(s: Session): string {
       // #2
       return `First up — I don't have your name yet. What should I call you? 😊`;
     case "phone":
-      // #3
+      // #20 foreign number → ask for a local one; #3 otherwise confirm this one.
+      if (!isIndianNumber(s.waId) && !s.contactPhone) {
+        return (
+          `We currently deliver within India 🇮🇳. Could you share a *local Indian mobile number* ` +
+          `we can reach you on for this order?`
+        );
+      }
       return (
         `Quick check — is *+${s.waId}* the best number to reach you on?\n` +
         `Reply *YES*, or send a different contact number.`

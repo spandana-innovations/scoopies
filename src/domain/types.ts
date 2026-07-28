@@ -85,6 +85,7 @@ export interface Customer {
   longitude: number | null;
   profile_pic_url: string | null;
   contact_phone: string | null;
+  chat_jid: string | null; // the exact WhatsApp jid to reply to (handles @lid chats)
   orders_count: number;
   created_at: string;
   updated_at: string;

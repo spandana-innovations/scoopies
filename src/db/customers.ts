@@ -24,6 +24,13 @@ export function setProfilePic(waId: string, url: string): void {
     .run(url, waId);
 }
 
+/** Remember the exact WhatsApp jid to reply to (so replies reach @lid chats). */
+export function setChatJid(waId: string, jid: string): void {
+  getDb()
+    .prepare("UPDATE customers SET chat_jid = ? WHERE wa_id = ? AND (chat_jid IS NULL OR chat_jid != ?)")
+    .run(jid, waId, jid);
+}
+
 /**
  * Creates or updates a customer profile. Only provided (non-undefined) fields
  * overwrite; this lets us remember a returning customer's name/email/address so
