@@ -1,6 +1,7 @@
 <%- include('partials/head') %>
 <%- include('partials/nav') %>
 <main class="container">
+  <%- include('partials/orders-tabs') %>
   <div class="page-head">
     <div>
       <div class="eyebrow">Live orders</div>
@@ -17,13 +18,13 @@
     <div class="stat s-sky"><div class="n"><%= counts.completed || 0 %></div><div class="l">Completed</div></div>
   </div>
 
-  <div class="filterbar">
-    <a class="chip <%= filter === 'active' ? 'chip-on' : '' %>" href="/?status=active">Active</a>
-    <a class="chip <%= filter === 'pending_payment' ? 'chip-on' : '' %>" href="/?status=pending_payment">Pending payment <%= counts.pending_payment ? '(' + counts.pending_payment + ')' : '' %></a>
-    <a class="chip <%= filter === 'paid' ? 'chip-on' : '' %>" href="/?status=paid">Paid <%= counts.paid ? '(' + counts.paid + ')' : '' %></a>
-    <a class="chip <%= filter === 'preparing' ? 'chip-on' : '' %>" href="/?status=preparing">Preparing</a>
-    <a class="chip <%= filter === 'completed' ? 'chip-on' : '' %>" href="/?status=completed">Completed</a>
-    <a class="chip <%= filter === 'all' ? 'chip-on' : '' %>" href="/?status=all">All</a>
+  <div class="filterbar filterbar-lg">
+    <a class="chip <%= filter === 'active' ? 'chip-on' : '' %>" href="/orders?status=active">Active</a>
+    <a class="chip <%= filter === 'pending_payment' ? 'chip-on' : '' %>" href="/orders?status=pending_payment">Pending payment <%= counts.pending_payment ? '(' + counts.pending_payment + ')' : '' %></a>
+    <a class="chip <%= filter === 'paid' ? 'chip-on' : '' %>" href="/orders?status=paid">Paid <%= counts.paid ? '(' + counts.paid + ')' : '' %></a>
+    <a class="chip <%= filter === 'preparing' ? 'chip-on' : '' %>" href="/orders?status=preparing">Preparing</a>
+    <a class="chip <%= filter === 'completed' ? 'chip-on' : '' %>" href="/orders?status=completed">Completed</a>
+    <a class="chip <%= filter === 'all' ? 'chip-on' : '' %>" href="/orders?status=all">All</a>
   </div>
 
   <% if (orders.length === 0) { %>

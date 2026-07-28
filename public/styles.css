@@ -373,3 +373,43 @@ body::before {
 .bar-track { background: var(--cream-deep); border-radius: 999px; height: 12px; overflow: hidden; }
 .bar-fill { display: block; height: 100%; border-radius: 999px; background: linear-gradient(90deg, var(--pink), var(--pink-deep)); }
 .bar-val { font-weight: 700; white-space: nowrap; font-size: .8rem; }
+
+/* ─── Wave 1: homepage, layout, logo fixes ────────────────────────────── */
+
+/* #8 Sticky footer — keep the footer pinned to the bottom on short pages. */
+body { min-height: 100vh; display: flex; flex-direction: column; }
+body > .foot { margin-top: auto; }
+
+/* #14 no underline on the logo/brand + account link; #15 stop clipping the script wordmark */
+.brand, .brand:hover, .who, .who:hover { text-decoration: none; }
+.brand-word { line-height: 1.25; padding-bottom: 3px; }
+.who { display: inline-flex; flex-direction: column; justify-content: center; padding: .2rem .5rem;
+  border-radius: 10px; transition: background .15s; }
+.who:hover { background: rgba(255,255,255,.5); }
+.who.active { background: #fff; box-shadow: var(--shadow-soft); }
+.login-brand, .login-card .logo-h { line-height: 1.2; }
+
+/* #10 (partial) larger, easier-to-tap board filters */
+.filterbar-lg .chip { padding: .55rem 1.05rem; font-size: .95rem; border-width: 2px; }
+
+/* #16 public landing page */
+.landing {
+  flex: 1 0 auto; display: flex; flex-direction: column; align-items: center; justify-content: center;
+  gap: 1.4rem; text-align: center; padding: 2rem 1.2rem;
+}
+.landing-card {
+  background: var(--panel); border: 1.5px solid var(--line); border-radius: 28px;
+  box-shadow: var(--shadow-pop); padding: 2.4rem 2rem; max-width: 440px; width: 100%;
+  display: flex; flex-direction: column; align-items: center; gap: 1rem;
+}
+.landing-logo { width: min(70%, 260px); }
+.landing-tag { color: var(--ink-soft); font-family: var(--font-head); font-weight: 500; margin: 0; }
+.landing-cta {
+  display: inline-flex; align-items: center; gap: .6rem; margin-top: .4rem;
+  background: #25d366; color: #fff; font-family: var(--font-head); font-weight: 700; font-size: 1.1rem;
+  padding: .85rem 1.6rem; border-radius: 999px; box-shadow: 0 8px 20px rgba(37,211,102,.35);
+  transition: transform .1s, box-shadow .15s;
+}
+.landing-cta:hover { text-decoration: none; transform: translateY(-2px); box-shadow: 0 12px 26px rgba(37,211,102,.45); color: #fff; }
+.landing-num { color: var(--ink-soft); font-size: .9rem; margin: 0; }
+.landing-staff { color: var(--ink-soft); font-size: .85rem; font-weight: 700; }

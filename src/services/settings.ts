@@ -14,7 +14,8 @@ export type ShopSettingKey =
   | "upi_vpa"
   | "upi_payee_name"
   | "low_stock_threshold"
-  | "owner_whatsapp";
+  | "owner_whatsapp"
+  | "whatsapp_number";
 
 const cache = new Map<string, string | undefined>();
 
@@ -48,6 +49,11 @@ export function ownerWhatsapp(): string {
   const v = raw("owner_whatsapp");
   return v !== undefined ? v : config.ownerWhatsapp;
 }
+/** The public WhatsApp number customers message (digits only). Falls back to the owner number. */
+export function whatsappNumber(): string {
+  const v = raw("whatsapp_number");
+  return (v !== undefined && v !== "" ? v : ownerWhatsapp()).replace(/[^\d]/g, "");
+}
 
 /** Effective current values (for pre-filling the settings form). */
 export function currentSettings() {
@@ -58,6 +64,7 @@ export function currentSettings() {
     upi_payee_name: upiPayeeName(),
     low_stock_threshold: lowStockThreshold(),
     owner_whatsapp: ownerWhatsapp(),
+    whatsapp_number: raw("whatsapp_number") ?? "",
   };
 }
 

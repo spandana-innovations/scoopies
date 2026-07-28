@@ -142,6 +142,7 @@ settingsRouter.post("/settings/shop", (req, res) => {
       upi_payee_name: (b.upi_payee_name || "").trim(),
       low_stock_threshold: Number.isFinite(threshold) ? String(threshold) : "5",
       owner_whatsapp: (b.owner_whatsapp || "").trim(),
+      whatsapp_number: (b.whatsapp_number || "").replace(/[^\d]/g, ""),
     });
     logger.info("Shop settings updated");
     req.session.flash = { type: "success", message: "Shop settings saved." };

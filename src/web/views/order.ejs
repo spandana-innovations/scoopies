@@ -1,7 +1,7 @@
 <%- include('partials/head') %>
 <%- include('partials/nav') %>
 <main class="container">
-  <a class="back" href="/">← All orders</a>
+  <a class="back" href="/orders">← All orders</a>
   <%- include('partials/flash') %>
 
   <div class="order-head">
@@ -52,7 +52,13 @@
       <% if (order.fulfilment_type) { %>
         <p><strong><%= order.fulfilment_type === 'delivery' ? '🛵 Delivery' : '🏪 Pickup' %></strong></p>
       <% } %>
-      <% if (order.delivery_address) { %><p>🏠 <%= order.delivery_address %></p><% } %>
+      <% if (order.delivery_address) { %>
+        <% if (/^https?:\/\//.test(order.delivery_address)) { %>
+          <p>📍 <a href="<%= order.delivery_address %>" target="_blank" rel="noopener">Open delivery location in Maps</a></p>
+        <% } else { %>
+          <p>🏠 <%= order.delivery_address %></p>
+        <% } %>
+      <% } %>
       <% if (order.latitude) { %>
         <p>📍 <a href="https://maps.google.com/?q=<%= order.latitude %>,<%= order.longitude %>" target="_blank" rel="noopener">Open location in Maps</a></p>
       <% } %>

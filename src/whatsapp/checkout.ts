@@ -133,7 +133,8 @@ export function handleCheckoutLocation(
   if (!s || s.step !== "address") return null;
   s.latitude = latitude;
   s.longitude = longitude;
-  if (!s.address) s.address = "(pinned location shared)";
+  // Store a clickable Google Maps link so staff can open the drop point directly.
+  if (!s.address) s.address = `https://maps.google.com/?q=${latitude},${longitude}`;
   s.addressResolved = true;
   s.step = nextPendingStep(s);
   return { replies: [`📍 Got your location, thank you!`, promptFor(s)] };
@@ -345,7 +346,7 @@ function confirmPrompt(s: Session): string {
   const fulfil =
     s.fulfilment === "delivery"
       ? `🛵 Delivery${s.latitude != null ? " (📍 location shared)" : ""}${
-          s.address && s.address !== "(pinned location shared)" && s.address !== "(saved location)"
+          s.address && !/^https?:\/\//.test(s.address) && s.address !== "(saved location)"
             ? `\n🏠 ${s.address}`
             : ""
         }`

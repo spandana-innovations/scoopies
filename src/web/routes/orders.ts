@@ -39,7 +39,7 @@ const ACTIVE_STATUSES: OrderStatus[] = [
 ];
 
 // Dashboard home — active orders board.
-ordersRouter.get("/", (req, res) => {
+ordersRouter.get("/orders", (req, res) => {
   const filter = (req.query.status as string) || "active";
   let orders;
   if (filter === "all") {

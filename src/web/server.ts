@@ -101,6 +101,16 @@ export function createServer(): express.Express {
     next();
   });
 
+  // Public landing page (no auth): logo + "Order on WhatsApp". Staff sign in at /admin.
+  app.get("/", (_req, res) => {
+    const number = settings.whatsappNumber();
+    res.render("home", {
+      title: `${settings.shopName()} — Order on WhatsApp`,
+      whatsappNumber: number,
+      layout: false,
+    });
+  });
+
   app.use(authRouter);
   app.use(ordersRouter);
   app.use(productsRouter);

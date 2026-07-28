@@ -1,0 +1,5 @@
+<nav class="subnav">
+  <a href="/orders" class="<%= (path === '/orders' || (path.startsWith('/orders') && path !== '/orders/new')) ? 'active' : '' %>">Live board</a>
+  <a href="/archive" class="<%= path.startsWith('/archive') ? 'active' : '' %>">Archive</a>
+  <a href="/orders/new" class="<%= path === '/orders/new' ? 'active' : '' %>">＋ New order</a>
+</nav>
