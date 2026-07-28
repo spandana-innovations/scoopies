@@ -5,6 +5,7 @@
   </a>
   <nav class="mainnav">
     <a href="/orders" class="<%= (path.startsWith('/orders') || path.startsWith('/archive')) && path !== '/orders/new' ? 'active' : '' %>">Orders</a>
+    <a href="/pack" class="<%= path.startsWith('/pack') ? 'active' : '' %>">Packing</a>
     <a href="/customers" class="<%= path.startsWith('/customers') || path.startsWith('/chat') ? 'active' : '' %>">Customers</a>
     <a href="/products" class="<%= path.startsWith('/products') ? 'active' : '' %>">Products</a>
     <a href="/reports" class="<%= path.startsWith('/reports') ? 'active' : '' %>">Reports</a>

@@ -55,6 +55,8 @@ ordersRouter.get("/orders", (req, res) => {
     orders,
     counts: orderCounts(),
     filter,
+    ALLOWED_TRANSITIONS,
+    ORDER_STATUS,
   });
 });
 
@@ -246,5 +248,8 @@ async function runAction(
       message: err instanceof Error ? err.message : "Action failed",
     };
   }
-  res.redirect(`/orders/${id}`);
+  // Return to wherever the action was triggered (order board, pack board…).
+  const back = req.body?.redirect;
+  const dest = typeof back === "string" && back.startsWith("/") ? back : `/orders/${id}`;
+  res.redirect(dest);
 }

@@ -443,3 +443,39 @@ body > .foot { margin-top: auto; }
 .lightbox-inner img { max-width: 100%; max-height: 70vh; border-radius: var(--radius-sm); object-fit: contain; }
 .lb-bar { display: flex; align-items: center; justify-content: space-between; gap: .8rem; font-weight: 700; }
 .lb-close { position: absolute; top: .5rem; right: .5rem; background: rgba(255,255,255,.85); }
+
+/* ─── Wave 3: packing/KDS board + inline status ──────────────────────── */
+.container.wide { max-width: 1320px; }
+
+/* restructured order card: link area + quick-status footer */
+.order-card-link { display: block; color: inherit; }
+.order-card-link:hover { text-decoration: none; }
+.quickstatus { margin: 0; }
+.quickstatus select { font: inherit; font-size: .78rem; font-weight: 700; font-family: var(--font-head);
+  color: var(--pink-deeper); background: var(--cream); border: 1.5px solid var(--line-strong);
+  border-radius: 999px; padding: .25rem .5rem; cursor: pointer; }
+
+/* KDS columns */
+.kds { display: grid; grid-template-columns: repeat(3, 1fr); gap: 1rem; align-items: start; }
+@media (max-width: 860px) { .kds { grid-template-columns: 1fr; } }
+.kds-col { background: rgba(255,255,255,.5); border: 1.5px solid var(--line); border-radius: var(--radius); padding: .8rem; }
+.kds-col-head { margin-bottom: .7rem; }
+.kds-col-head h2 { margin: 0; display: flex; align-items: center; gap: .5rem; }
+.kds-count { display: inline-flex; align-items: center; justify-content: center; min-width: 1.6rem; height: 1.6rem;
+  border-radius: 999px; background: var(--pink-deep); color: #fff; font-size: .8rem; }
+.kds-empty { color: var(--ink-soft); font-size: .85rem; text-align: center; padding: 1rem 0; }
+.kds-card { background: #fff; border: 1.5px solid var(--line); border-radius: var(--radius-sm);
+  padding: .7rem .8rem; margin-bottom: .7rem; box-shadow: var(--shadow-soft); }
+.kds-card-top { display: flex; justify-content: space-between; align-items: center; }
+.kds-id { font-family: var(--font-head); font-weight: 700; font-size: 1.05rem; }
+.kds-cust { font-size: .85rem; color: var(--ink-soft); font-weight: 600; margin: .15rem 0 .4rem; }
+.kds-items { list-style: none; padding: 0; margin: 0 0 .55rem; font-size: .85rem; }
+.kds-items li { padding: .1rem 0; }
+.kds-q { font-weight: 700; color: var(--pink-deeper); }
+.kds-card-bot { display: flex; justify-content: space-between; align-items: center; gap: .5rem;
+  border-top: 1.5px dashed var(--line-strong); padding-top: .5rem; }
+.kds-card-bot strong { font-family: var(--font-head); }
+.kds-card-bot form { margin: 0; }
+.pill { font-size: .68rem; font-weight: 800; padding: .12rem .5rem; border-radius: 999px; }
+.pill-deliver { background: #eaf1ff; color: #2f5bd0; }
+.pill-pickup { background: #eaf7ea; color: #2e8b57; }

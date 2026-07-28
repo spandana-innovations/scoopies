@@ -1,0 +1,63 @@
+<%- include('partials/head') %>
+<%- include('partials/nav') %>
+<main class="container wide">
+  <div class="eyebrow">Kitchen</div>
+  <h1>Packing board</h1>
+  <p class="sub">Paid orders only — pack and advance with one tap. Refreshes when you reload.</p>
+  <%- include('partials/flash') %>
+
+  <%
+    function nextAction(o) {
+      if (o.status === ORDER_STATUS.PAID) return { to: ORDER_STATUS.PREPARING, label: "▶ Start packing" };
+      if (o.status === ORDER_STATUS.PREPARING)
+        return o.fulfilment_type === 'delivery'
+          ? { to: ORDER_STATUS.OUT_FOR_DELIVERY, label: "🛵 Send out" }
+          : { to: ORDER_STATUS.READY_FOR_PICKUP, label: "✅ Mark ready" };
+      if (o.status === ORDER_STATUS.READY_FOR_PICKUP) return { to: ORDER_STATUS.COMPLETED, label: "✓ Picked up" };
+      if (o.status === ORDER_STATUS.OUT_FOR_DELIVERY) return { to: ORDER_STATUS.COMPLETED, label: "✓ Delivered" };
+      return null;
+    }
+  %>
+
+  <div class="kds">
+    <% columns.forEach(function(col) { %>
+      <section class="kds-col">
+        <header class="kds-col-head">
+          <h2><%= col.label %> <span class="kds-count"><%= col.orders.length %></span></h2>
+          <span class="muted"><%= col.hint %></span>
+        </header>
+        <% if (col.orders.length === 0) { %>
+          <p class="kds-empty">Nothing here.</p>
+        <% } %>
+        <% col.orders.forEach(function(o) { var act = nextAction(o); %>
+          <article class="kds-card">
+            <div class="kds-card-top">
+              <a href="/orders/<%= o.id %>" class="kds-id">#<%= o.id %></a>
+              <span class="pill <%= o.fulfilment_type === 'delivery' ? 'pill-deliver' : 'pill-pickup' %>">
+                <%= o.fulfilment_type === 'delivery' ? '🛵 Delivery' : '🏪 Pickup' %>
+              </span>
+            </div>
+            <div class="kds-cust"><%= o.customer_name || o.customer_wa_id %></div>
+            <ul class="kds-items">
+              <% o.items.forEach(function(it) { %>
+                <li><span class="kds-q"><%= it.quantity %>×</span> <%= it.product_name %></li>
+              <% }) %>
+            </ul>
+            <div class="kds-card-bot">
+              <strong><%= formatMoney(o.total_paise) %></strong>
+              <% if (act) { %>
+                <form method="post" action="/orders/<%= o.id %>/status">
+                  <input type="hidden" name="_csrf" value="<%= csrfToken %>" />
+                  <input type="hidden" name="status" value="<%= act.to %>" />
+                  <input type="hidden" name="redirect" value="/pack" />
+                  <button class="btn btn-sm btn-primary"><%= act.label %></button>
+                </form>
+              <% } %>
+            </div>
+          </article>
+        <% }) %>
+      </section>
+    <% }) %>
+  </div>
+</main>
+<%- include('partials/foot') %>
