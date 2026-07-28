@@ -96,8 +96,10 @@ h2 { font-family: var(--font-head); font-weight: 600; font-size: 1.12rem; margin
 .who { color: #5c2a43; font-size: .85rem; font-weight: 700; }
 .who small { display: block; font-weight: 600; opacity: .7; font-size: .7rem; }
 
-/* Dashboard is a desktop/in-store tool — use the full screen width. */
-.container { max-width: 100%; margin: 1.6rem auto; padding: 0 2rem; }
+/* Dashboard is a desktop/in-store tool — use the full screen width.
+   width:100% is required because body is a flex column: auto side-margins would
+   otherwise shrink the container to its content width instead of stretching. */
+.container { width: 100%; max-width: 100%; margin: 1.6rem auto; padding: 0 2rem; }
 
 /* ─── Buttons ─────────────────────────────────────────────────────────── */
 .btn {
