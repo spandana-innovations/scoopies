@@ -15,11 +15,14 @@ export function paiseToAmountString(paise: number): string {
   return (paise / 100).toFixed(2);
 }
 
-/** Display string with currency symbol, e.g. "₹125" or "₹125.50". */
+/** Display string with currency symbol and Indian grouping, e.g. "₹125" or "₹1,250". */
 export function formatMoney(paise: number): string {
   const rupees = paise / 100;
   const hasPaise = paise % 100 !== 0;
-  const body = hasPaise ? rupees.toFixed(2) : rupees.toFixed(0);
+  const body = rupees.toLocaleString("en-IN", {
+    minimumFractionDigits: hasPaise ? 2 : 0,
+    maximumFractionDigits: hasPaise ? 2 : 0,
+  });
   return `${currencySymbol()}${body}`;
 }
 

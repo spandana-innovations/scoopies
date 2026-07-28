@@ -27,8 +27,17 @@ import {
   cancelCheckout,
 } from "./checkout";
 import { assistantReply } from "./assistant";
-import { getCustomer, touchCustomer, setProfilePic, setChatJid } from "../db/customers";
-import { setMessenger } from "./registry";
+import {
+  isDiscovering,
+  handleDiscoveryText,
+  startSurprise,
+  startChoose,
+  cancelDiscovery,
+} from "./discovery";
+import { getCustomer, touchCustomer, setProfilePic, setChatJid, customerOrders } from "../db/customers";
+import { STATUS_LABELS } from "../domain/types";
+import { ownerWhatsapp } from "../services/settings";
+import { getMessenger, setMessenger } from "./registry";
 import type { Messenger } from "./types";
 
 // Baileys is chatty; keep its internal logging quiet and route real events
@@ -357,6 +366,22 @@ async function handleText(
     return;
   }
 
+  // ── Mid-discovery (Surprise Me / Help me choose) ──
+  if (isDiscovering(customerWaId)) {
+    if (CANCEL_WORDS.has(lower)) {
+      cancelDiscovery(customerWaId);
+      await send("No worries — cancelled. Send *menu* whenever you're ready. 🍦");
+      return;
+    }
+    const r = handleDiscoveryText(customerWaId, trimmed);
+    for (const msg of r.replies) await send(msg);
+    if (r.add && r.add.length) {
+      const cart = addToCart(customerWaId, r.add);
+      await send(cartText(cart));
+    }
+    return;
+  }
+
   // Greeting → friendly welcome (personalised for returning customers).
   if (GREETINGS.has(lower)) {
     const profile = getCustomer(customerWaId);
@@ -383,6 +408,27 @@ async function handleText(
     await send(categoriesMessage());
     return;
   }
+  // "Surprise me" lane → random preference-aware recommendation.
+  if (/^(surprise( me)?|random|spin( again)?|surprise me please)$/.test(lower)) {
+    for (const m of startSurprise(customerWaId).replies) await send(m);
+    return;
+  }
+  // "Help me choose" lane → guided discovery.
+  if (/^(help me choose|choose|help choose|guide me|recommend( me)?|suggest something)$/.test(lower)) {
+    for (const m of startChoose(customerWaId).replies) await send(m);
+    return;
+  }
+  // "Track my order" lane.
+  if (/^(track|track my order|order status|status|where('?s| is)? my order|my order)$/.test(lower)) {
+    await send(trackOrderText(customerWaId));
+    return;
+  }
+  // "Talk to a human" lane → notify the shop and reassure the customer.
+  if (/^(human|agent|talk to (a )?(human|person|agent)|customer care|support|representative|help me please)$/.test(lower)) {
+    await humanHandoff(send, customerWaId, customerName);
+    return;
+  }
+
   const catMsg = categorySelection(lower);
   if (catMsg) {
     await send(catMsg);
@@ -456,10 +502,10 @@ async function handleText(
 }
 
 function welcomeText(): string {
-  return `👋 Welcome to *${shopName()}*!\n\n` + categoriesMessage();
+  return `👋 Hey! Welcome to *${shopName()}* — I speak fluent ice cream. 🍦\n\n` + categoriesMessage();
 }
 
-/** #4 The opening prompt: our menu categories, so customers pick a section first. */
+/** #4 The opening prompt: our menu categories + the quick lanes from the blueprint. */
 function categoriesMessage(): string {
   const groups = listProductGroups();
   if (groups.length === 0) {
@@ -467,12 +513,47 @@ function categoriesMessage(): string {
   }
   const lines = groups.map((g, i) => `${i + 1}. ${g.category} (${g.items.length})`);
   return (
-    `🍨 *What are you craving today?*\n\n` +
+    `🍨 *What kind of ice cream situation are we creating today?*\n\n` +
     lines.join("\n") +
-    `\n\nReply with a *category* name or its number to see those flavours, ` +
-    `or send *menu* for the full list.\n` +
-    `Add items by number (e.g. *item 2 x 5*), then reply *CONFIRM*.`
+    `\n\nReply a *category* name/number, or send *menu* for the full list.\n` +
+    `Or type: *surprise me* · *help me choose* · *track* · *human*`
   );
+}
+
+/** "Track my order" — the customer's latest active (or most recent) order + status. */
+function trackOrderText(waId: string): string {
+  const orders = customerOrders(waId);
+  if (!orders.length) {
+    return `I don't see any orders under this number yet. Send *menu* to start one! 🍦`;
+  }
+  const active =
+    orders.find((o) => o.status !== "completed" && o.status !== "cancelled") ?? orders[0];
+  return (
+    `📦 Order #${active.id}: *${STATUS_LABELS[active.status]}*\n` +
+    `Total ${formatMoney(active.total_paise)} · placed ${active.created_at}\n\n` +
+    `Need anything else? Send *menu*, or *human* to reach our team.`
+  );
+}
+
+/** "Talk to a human" — reassure the customer and ping the shop owner with context. */
+async function humanHandoff(
+  send: (t: string) => Promise<unknown>,
+  waId: string,
+  name: string | undefined
+): Promise<void> {
+  await send(`You got it — I'm bringing in a human from our team. They'll reply right here shortly. 🍦`);
+  const owner = ownerWhatsapp();
+  if (!owner) return;
+  const cart = getCart(waId);
+  const summary =
+    `🙋 *Human requested*\n` +
+    `Customer: ${name || "?"} (+${waId})\n` +
+    `Cart: ${cart.length ? cart.map((l) => `${l.quantity}× ${l.name}`).join(", ") : "empty"}`;
+  try {
+    await getMessenger().sendText(owner, summary);
+  } catch {
+    /* non-fatal */
+  }
 }
 
 /** If the text is a category name or its number, return that category's items. */
