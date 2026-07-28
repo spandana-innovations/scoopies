@@ -15,7 +15,12 @@ export type ShopSettingKey =
   | "upi_payee_name"
   | "low_stock_threshold"
   | "owner_whatsapp"
-  | "whatsapp_number";
+  | "whatsapp_number"
+  | "razorpay_key_id"
+  | "razorpay_key_secret"
+  | "razorpay_webhook_secret"
+  | "shop_address"
+  | "shop_gstin";
 
 const cache = new Map<string, string | undefined>();
 
@@ -55,6 +60,25 @@ export function whatsappNumber(): string {
   return (v !== undefined && v !== "" ? v : ownerWhatsapp()).replace(/[^\d]/g, "");
 }
 
+export function razorpayKeyId(): string {
+  return raw("razorpay_key_id") ?? "";
+}
+export function razorpayKeySecret(): string {
+  return raw("razorpay_key_secret") ?? "";
+}
+export function razorpayWebhookSecret(): string {
+  return raw("razorpay_webhook_secret") ?? "";
+}
+export function razorpayConfigured(): boolean {
+  return !!(razorpayKeyId() && razorpayKeySecret());
+}
+export function shopAddress(): string {
+  return raw("shop_address") ?? "";
+}
+export function shopGstin(): string {
+  return raw("shop_gstin") ?? "";
+}
+
 /** Effective current values (for pre-filling the settings form). */
 export function currentSettings() {
   return {
@@ -65,6 +89,11 @@ export function currentSettings() {
     low_stock_threshold: lowStockThreshold(),
     owner_whatsapp: ownerWhatsapp(),
     whatsapp_number: raw("whatsapp_number") ?? "",
+    razorpay_key_id: razorpayKeyId(),
+    razorpay_key_secret: razorpayKeySecret(),
+    razorpay_webhook_secret: razorpayWebhookSecret(),
+    shop_address: shopAddress(),
+    shop_gstin: shopGstin(),
   };
 }
 

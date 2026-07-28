@@ -22,6 +22,7 @@ export async function startWhatsApp(): Promise<Messenger> {
         isReady: () => false,
         async sendText() {},
         async sendImage() {},
+        async sendDocument() {},
       };
     default:
       throw new Error(`Unknown WHATSAPP_PROVIDER: ${config.whatsappProvider}`);

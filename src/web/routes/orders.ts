@@ -170,9 +170,10 @@ ordersRouter.get("/orders/:id", (req, res) => {
 
 // Confirm payment (mark paid + deduct stock + notify).
 ordersRouter.post("/orders/:id/paid", async (req, res) => {
+  const method = (req.body.method as string) || undefined;
   await runAction(req, res, async (id) => {
-    await markPaid(id);
-    return "Payment confirmed — customer notified and stock updated.";
+    await markPaid(id, { method });
+    return "Payment confirmed — invoice sent, customer notified, stock updated.";
   });
 });
 

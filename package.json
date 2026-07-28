@@ -19,6 +19,7 @@
   },
   "dependencies": {
     "@hapi/boom": "^10.0.1",
+    "@types/pdfkit": "^0.17.6",
     "@whiskeysockets/baileys": "^6.7.9",
     "bcryptjs": "^2.4.3",
     "better-sqlite3": "^11.3.0",
@@ -27,6 +28,7 @@
     "express": "^4.21.0",
     "express-session": "^1.18.1",
     "multer": "^1.4.5-lts.1",
+    "pdfkit": "^0.19.1",
     "pino": "^9.4.0",
     "pino-pretty": "^11.2.2",
     "qrcode": "^1.5.4",

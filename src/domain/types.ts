@@ -70,6 +70,10 @@ export interface Order {
   delivery_staff_id: number | null;
   total_paise: number;
   note: string | null;
+  payment_method: string | null; // online | cash | card | upi | pickup
+  payment_ref: string | null;
+  payment_link_url: string | null;
+  invoice_no: string | null;
   created_at: string;
   updated_at: string;
   paid_at: string | null;

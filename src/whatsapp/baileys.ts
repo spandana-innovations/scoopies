@@ -187,6 +187,15 @@ export async function startBaileys(): Promise<Messenger> {
       await sock.sendMessage(toSendJid(waId), { image, caption });
       logOut(waId, caption ?? "[image]", "image");
     },
+    async sendDocument(waId, document, fileName, mimetype, caption) {
+      await sock.sendMessage(toSendJid(waId), {
+        document,
+        fileName,
+        mimetype: mimetype ?? "application/pdf",
+        caption,
+      });
+      logOut(waId, caption ?? `[${fileName}]`, "image");
+    },
   };
 
   setMessenger(messenger);
@@ -356,6 +365,7 @@ async function handleText(
         customerName: result.done.name ?? customerName ?? undefined,
         customerEmail: result.done.email ?? undefined,
         contactPhone: result.done.contactPhone ?? undefined,
+        paymentMethod: result.done.paymentMethod ?? undefined,
         lines,
         fulfilment: result.done.fulfilment,
         deliveryAddress: result.done.address,

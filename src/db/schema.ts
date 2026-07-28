@@ -123,6 +123,10 @@ export function migrate(db: Database.Database): void {
   ensureColumn(db, "orders", "latitude", "REAL");
   ensureColumn(db, "orders", "longitude", "REAL");
   ensureColumn(db, "orders", "contact_phone", "TEXT");
+  ensureColumn(db, "orders", "payment_method", "TEXT"); // online | cash | card | upi | pickup
+  ensureColumn(db, "orders", "payment_ref", "TEXT"); // gateway payment id
+  ensureColumn(db, "orders", "payment_link_url", "TEXT");
+  ensureColumn(db, "orders", "invoice_no", "TEXT");
 
   ensureColumn(db, "customers", "profile_pic_url", "TEXT");
   ensureColumn(db, "customers", "contact_phone", "TEXT");

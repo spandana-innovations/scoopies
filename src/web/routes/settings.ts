@@ -155,6 +155,34 @@ settingsRouter.post("/settings/shop", (req, res) => {
   res.redirect("/settings/shop");
 });
 
+// ─── Payments (Razorpay) ────────────────────────────────────────────────────
+settingsRouter.get("/settings/payments", (req, res) => {
+  const base = process.env.DOMAIN ? `https://${process.env.DOMAIN}` : `${req.protocol}://${req.get("host")}`;
+  res.render("settings-pay", {
+    title: "Payments",
+    values: settings.currentSettings(),
+    configured: settings.razorpayConfigured(),
+    webhookUrl: `${base}/webhooks/razorpay`,
+    flash: takeFlash(req),
+  });
+});
+
+settingsRouter.post("/settings/payments", (req, res) => {
+  const b = req.body as Record<string, string>;
+  const patch: Record<string, string> = {
+    razorpay_key_id: (b.razorpay_key_id || "").trim(),
+    shop_address: (b.shop_address || "").trim(),
+    shop_gstin: (b.shop_gstin || "").trim(),
+  };
+  // Secrets: only overwrite when a new value is supplied (blank keeps the stored one).
+  if ((b.razorpay_key_secret || "").trim()) patch.razorpay_key_secret = b.razorpay_key_secret.trim();
+  if ((b.razorpay_webhook_secret || "").trim()) patch.razorpay_webhook_secret = b.razorpay_webhook_secret.trim();
+  settings.updateSettings(patch as Parameters<typeof settings.updateSettings>[0]);
+  logger.info("Payment settings updated");
+  req.session.flash = { type: "success", message: "Payment settings saved." };
+  res.redirect("/settings/payments");
+});
+
 // ─── Bulk product import ────────────────────────────────────────────────────
 const DEMO_IMPORT_CSV = `# Format: Name | Price | Stock   (Stock is optional, defaults to 50)
 # A line starting with # sets the category for the items under it.

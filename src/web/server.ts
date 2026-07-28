@@ -16,6 +16,9 @@ import {
 } from "../db/users";
 import * as settings from "../services/settings";
 import { getMessenger } from "../whatsapp/registry";
+import { verifyWebhookSignature, extractPaidOrder } from "../payments/razorpay";
+import { getOrder } from "../db/orders";
+import { markPaid } from "../services/orderService";
 import { authRouter } from "./auth";
 import { csrf } from "./csrf";
 import { ordersRouter } from "./routes/orders";
@@ -70,6 +73,36 @@ export function createServer(): express.Express {
   app.get("/healthz", (_req, res) => {
     res.json({ status: "ok", whatsapp: getMessenger().isReady() });
   });
+
+  // Razorpay webhook — public, raw body for signature verification, no CSRF.
+  // Mounted before the session/urlencoded/CSRF middleware on purpose.
+  app.post(
+    "/webhooks/razorpay",
+    express.raw({ type: "*/*" }),
+    async (req: express.Request, res: express.Response) => {
+      const raw = req.body as Buffer;
+      const sig = req.header("x-razorpay-signature");
+      if (!verifyWebhookSignature(raw, sig)) {
+        res.status(400).json({ ok: false, error: "bad signature" });
+        return;
+      }
+      try {
+        const payload = JSON.parse(raw.toString("utf8"));
+        const hit = extractPaidOrder(payload);
+        if (hit) {
+          const order = getOrder(hit.orderId);
+          if (order && order.status === "pending_payment") {
+            await markPaid(hit.orderId, { method: "online", ref: hit.paymentId });
+            logger.info({ orderId: hit.orderId, ref: hit.paymentId }, "Order marked paid via Razorpay webhook");
+          }
+        }
+      } catch (err) {
+        logger.error({ err }, "Razorpay webhook processing failed");
+      }
+      // Always 200 so Razorpay doesn't retry a message we've accepted.
+      res.json({ ok: true });
+    }
+  );
 
   app.use(
     session({

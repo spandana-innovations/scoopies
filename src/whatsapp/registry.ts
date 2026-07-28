@@ -15,6 +15,9 @@ const noopMessenger: Messenger = {
   async sendImage(waId) {
     logger.warn({ waId }, "WhatsApp not ready — image message dropped");
   },
+  async sendDocument(waId) {
+    logger.warn({ waId }, "WhatsApp not ready — document dropped");
+  },
 };
 
 let active: Messenger = noopMessenger;

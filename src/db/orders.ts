@@ -26,16 +26,17 @@ export function createOrder(input: {
   delivery_address?: string | null;
   latitude?: number | null;
   longitude?: number | null;
+  payment_method?: string | null;
 }): OrderWithItems {
   const db = getDb();
 
   const insertOrder = db.prepare(
     `INSERT INTO orders
        (customer_wa_id, customer_name, customer_email, contact_phone, status, total_paise, note,
-        fulfilment_type, delivery_address, latitude, longitude)
+        fulfilment_type, delivery_address, latitude, longitude, payment_method)
      VALUES
        (@customer_wa_id, @customer_name, @customer_email, @contact_phone, @status, 0, @note,
-        @fulfilment_type, @delivery_address, @latitude, @longitude)`
+        @fulfilment_type, @delivery_address, @latitude, @longitude, @payment_method)`
   );
   const insertItem = db.prepare(
     `INSERT INTO order_items
@@ -55,6 +56,7 @@ export function createOrder(input: {
       delivery_address: input.delivery_address ?? null,
       latitude: input.latitude ?? null,
       longitude: input.longitude ?? null,
+      payment_method: input.payment_method ?? null,
     });
     const orderId = Number(info.lastInsertRowid);
 
@@ -81,6 +83,37 @@ export function createOrder(input: {
 
   const orderId = tx();
   return getOrderWithItems(orderId)!;
+}
+
+/** Save the Razorpay payment-link URL for an order. */
+export function setPaymentLink(id: number, url: string): void {
+  getDb()
+    .prepare("UPDATE orders SET payment_link_url = ?, updated_at = datetime('now') WHERE id = ?")
+    .run(url, id);
+}
+
+/** Record how an order was paid (method, gateway ref, invoice number). */
+export function recordPayment(
+  id: number,
+  opts: { method?: string | null; ref?: string | null; invoiceNo?: string | null }
+): void {
+  getDb()
+    .prepare(
+      `UPDATE orders SET
+         payment_method = COALESCE(@method, payment_method),
+         payment_ref = COALESCE(@ref, payment_ref),
+         invoice_no = COALESCE(@invoiceNo, invoice_no),
+         updated_at = datetime('now')
+       WHERE id = @id`
+    )
+    .run({ id, method: opts.method ?? null, ref: opts.ref ?? null, invoiceNo: opts.invoiceNo ?? null });
+}
+
+/** Find an order by its Razorpay reference id (ORDER<id>). */
+export function findByReference(reference: string): Order | undefined {
+  const m = /^ORDER(\d+)$/.exec(reference);
+  if (!m) return undefined;
+  return getOrder(parseInt(m[1], 10));
 }
 
 export function getOrder(id: number): Order | undefined {

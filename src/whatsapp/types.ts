@@ -11,6 +11,14 @@ export interface Messenger {
   sendText(waId: string, text: string): Promise<void>;
   /** Send an image (e.g. a payment QR) with an optional caption. */
   sendImage(waId: string, image: Buffer, caption?: string): Promise<void>;
+  /** Send a document (e.g. an invoice PDF) with a filename + optional caption. */
+  sendDocument(
+    waId: string,
+    document: Buffer,
+    fileName: string,
+    mimetype?: string,
+    caption?: string
+  ): Promise<void>;
 }
 
 /** A normalized incoming order/cart, emitted by any connector. */
@@ -31,4 +39,6 @@ export interface IncomingOrder {
   deliveryAddress?: string | null;
   latitude?: number | null;
   longitude?: number | null;
+  /** 'pickup' means pay at the counter (no online link is sent). */
+  paymentMethod?: string | null;
 }

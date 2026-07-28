@@ -14,7 +14,10 @@ import * as ordersRepo from "../db/orders";
 import * as productsRepo from "../db/products";
 import { upsertCustomer } from "../db/customers";
 import { getDeliveryStaff } from "../db/deliveryStaff";
+import QRCode from "qrcode";
 import { buildUpiQrPng, buildPlaceholderQrPng } from "../payments/upi";
+import { createPaymentLink } from "../payments/razorpay";
+import { buildInvoicePdf, invoiceNumber } from "./invoice";
 import { getMessenger } from "../whatsapp/registry";
 import type { IncomingOrder } from "../whatsapp/types";
 
@@ -55,6 +58,7 @@ export async function createOrderFromCart(
     delivery_address: incoming.deliveryAddress ?? null,
     latitude: incoming.latitude ?? null,
     longitude: incoming.longitude ?? null,
+    payment_method: incoming.paymentMethod ?? null,
   });
 
   // Remember the customer so a returning order just needs confirmation.
@@ -91,10 +95,43 @@ function resolveProduct(ref: string | undefined, name: string) {
   return productsRepo.findProductByName(name);
 }
 
-/** Builds and sends the UPI QR + itemised summary to the customer. */
+/** Sends the right payment prompt for an order: Razorpay link, UPI QR, or a pay-at-store note. */
 export async function sendPaymentRequest(order: OrderWithItems): Promise<void> {
   const messenger = getMessenger();
   const summary = formatOrderSummary(order);
+
+  // Pay-at-store pickup — collected at the counter, no online link.
+  if (order.payment_method === "pickup") {
+    await messenger.sendText(
+      order.customer_wa_id,
+      `${summary}\n\n🏪 Pay at the counter when you collect — cash, card or UPI all welcome. See you soon! 🍦`
+    );
+    return;
+  }
+
+  // Razorpay payment link (preferred when configured) — gateway confirms payment.
+  if (settings.razorpayConfigured()) {
+    const link = await createPaymentLink({
+      amountPaise: order.total_paise,
+      orderId: order.id,
+      description: `${settings.shopName()} order #${order.id}`,
+      customerName: order.customer_name,
+      customerPhone: order.contact_phone || order.customer_wa_id,
+      customerEmail: order.customer_email,
+    });
+    if (link) {
+      ordersRepo.setPaymentLink(order.id, link.short_url);
+      const png = await QRCode.toBuffer(link.short_url, { width: 512, margin: 2 });
+      const caption =
+        `${summary}\n\n` +
+        `💳 Pay *${formatMoney(order.total_paise)}* securely — scan the QR or tap:\n${link.short_url}\n\n` +
+        `We'll confirm your order the moment payment is received. 🍦`;
+      await messenger.sendImage(order.customer_wa_id, png, caption);
+      logger.info({ orderId: order.id }, "Razorpay payment link sent");
+      return;
+    }
+    logger.warn({ orderId: order.id }, "Razorpay configured but link failed; falling back to UPI/sample");
+  }
 
   if (!settings.upiVpa()) {
     // No real UPI configured yet — still send a (sample) QR image so the flow
@@ -130,7 +167,10 @@ export async function sendPaymentRequest(order: OrderWithItems): Promise<void> {
  * Marks an order paid: deducts stock for each matched line, stamps paid_at, and
  * notifies the customer. Low-stock alerts are sent to the owner if configured.
  */
-export async function markPaid(orderId: number): Promise<OrderWithItems> {
+export async function markPaid(
+  orderId: number,
+  opts?: { method?: string | null; ref?: string | null }
+): Promise<OrderWithItems> {
   const order = requireOrder(orderId);
   if (order.status !== ORDER_STATUS.PENDING_PAYMENT) {
     throw new Error(
@@ -139,6 +179,11 @@ export async function markPaid(orderId: number): Promise<OrderWithItems> {
   }
 
   ordersRepo.updateOrderStatus(orderId, ORDER_STATUS.PAID, { paid: true });
+  ordersRepo.recordPayment(orderId, {
+    method: opts?.method ?? order.payment_method ?? "online",
+    ref: opts?.ref ?? null,
+    invoiceNo: invoiceNumber(order),
+  });
 
   // Deduct stock for matched products.
   for (const item of order.items) {
@@ -149,8 +194,27 @@ export async function markPaid(orderId: number): Promise<OrderWithItems> {
 
   await notifyStatus(orderId, ORDER_STATUS.PAID);
   await checkLowStock(order);
+  await sendInvoice(requireOrder(orderId)); // #1 invoice on WhatsApp once paid
 
   return requireOrder(orderId);
+}
+
+/** Builds the invoice PDF and sends it to the customer on WhatsApp. */
+async function sendInvoice(order: OrderWithItems): Promise<void> {
+  try {
+    const pdf = await buildInvoicePdf(order);
+    const inv = invoiceNumber(order);
+    await getMessenger().sendDocument(
+      order.customer_wa_id,
+      pdf,
+      `Invoice-${inv}.pdf`,
+      "application/pdf",
+      `🧾 Invoice *${inv}* for order #${order.id} — total paid ${formatMoney(order.total_paise)}. Thank you! 🍦`
+    );
+    logger.info({ orderId: order.id, inv }, "Invoice sent to customer");
+  } catch (err) {
+    logger.error({ err, orderId: order.id }, "Failed to build/send invoice");
+  }
 }
 
 /**

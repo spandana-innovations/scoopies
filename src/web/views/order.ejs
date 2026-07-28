@@ -63,7 +63,9 @@
         <p>📍 <a href="https://maps.google.com/?q=<%= order.latitude %>,<%= order.longitude %>" target="_blank" rel="noopener">Open location in Maps</a></p>
       <% } %>
       <p class="muted">Created <%= order.created_at %></p>
-      <% if (order.paid_at) { %><p class="muted">Paid <%= order.paid_at %></p><% } %>
+      <% if (order.paid_at) { %><p class="muted">Paid <%= order.paid_at %><% if (order.payment_method) { %> · <%= order.payment_method %><% } %><% if (order.payment_ref) { %> · <%= order.payment_ref %><% } %></p><% } %>
+      <% if (order.invoice_no) { %><p class="muted">🧾 Invoice <%= order.invoice_no %></p><% } %>
+      <% if (order.payment_link_url && !order.paid_at) { %><p class="muted">🔗 <a href="<%= order.payment_link_url %>" target="_blank" rel="noopener">Payment link</a></p><% } %>
       <% if (order.completed_at) { %><p class="muted">Completed <%= order.completed_at %></p><% } %>
     </section>
   </div>
@@ -105,12 +107,20 @@
       <% if (order.status === ORDER_STATUS.PENDING_PAYMENT) { %>
         <form method="post" action="/orders/<%= order.id %>/paid" class="stack">
           <input type="hidden" name="_csrf" value="<%= csrfToken %>" />
-          <p class="muted">Confirm you've received the UPI payment for <%= formatMoney(order.total_paise) %>.</p>
+          <p class="muted">Confirm you've received payment of <%= formatMoney(order.total_paise) %>.</p>
+          <label class="inline">Paid by
+            <select name="method">
+              <option value="cash">💵 Cash</option>
+              <option value="card">💳 Card</option>
+              <option value="upi">📲 UPI</option>
+              <option value="online">🌐 Online link</option>
+            </select>
+          </label>
           <button class="btn btn-primary">✅ Confirm payment</button>
         </form>
         <form method="post" action="/orders/<%= order.id %>/resend-qr" class="stack">
           <input type="hidden" name="_csrf" value="<%= csrfToken %>" />
-          <button class="btn">🔁 Re-send payment QR</button>
+          <button class="btn">🔁 Re-send payment request</button>
         </form>
       <% } %>
 

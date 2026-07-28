@@ -4,7 +4,7 @@ import type { IncomingOrder } from "./types";
 
 type CartLine = IncomingOrder["lines"][number] & { unitPricePaise: number };
 
-type Step = "review" | "name" | "phone" | "email" | "fulfilment" | "address" | "confirm";
+type Step = "review" | "name" | "phone" | "email" | "fulfilment" | "address" | "pay" | "confirm";
 
 interface Session {
   step: Step;
@@ -24,6 +24,8 @@ interface Session {
   savedAddress?: string | null;
   savedLat?: number | null;
   savedLng?: number | null;
+  payChosen: boolean;
+  paymentMethod?: string | null; // 'pickup' = pay at counter; undefined = online
 }
 
 export interface CheckoutDone {
@@ -34,6 +36,7 @@ export interface CheckoutDone {
   address: string | null;
   latitude: number | null;
   longitude: number | null;
+  paymentMethod: string | null;
 }
 
 export interface CheckoutResult {
@@ -84,6 +87,7 @@ export function startCheckout(
     emailAsked: false,
     returning: !!profile.returning,
     addressResolved: false,
+    payChosen: false,
     savedAddress: profile.address ?? null,
     savedLat: profile.latitude ?? null,
     savedLng: profile.longitude ?? null,
@@ -125,9 +129,25 @@ export function handleCheckoutText(waId: string, input: string): CheckoutResult 
       return handleFulfilment(s, lower);
     case "address":
       return handleAddress(s, raw, lower);
+    case "pay":
+      return handlePay(s, lower);
     case "confirm":
       return handleConfirm(s, waId, raw, lower);
   }
+}
+
+function handlePay(s: Session, lower: string): CheckoutResult {
+  if (/^(online|now|link|pay online|pay now|1)/.test(lower)) {
+    s.payChosen = true;
+    s.paymentMethod = null;
+    return proceed(s, "Great — I'll send a secure payment link. 💳");
+  }
+  if (/^(store|counter|cash|card|upi|at store|pickup|later|2)/.test(lower)) {
+    s.payChosen = true;
+    s.paymentMethod = "pickup";
+    return proceed(s, "Perfect — pay at the counter when you collect. 🏪");
+  }
+  return { replies: [`Reply *ONLINE* to pay now, or *STORE* to pay at the counter.`] };
 }
 
 export function handleCheckoutLocation(
@@ -266,6 +286,7 @@ function handleConfirm(
       address: s.address ?? null,
       latitude: s.latitude ?? null,
       longitude: s.longitude ?? null,
+      paymentMethod: s.paymentMethod ?? null,
     };
     sessions.delete(waId);
     // #8/#9 confirm → ask for payment (QR follows) → thank you.
@@ -294,6 +315,7 @@ function nextPendingStep(s: Session): Step {
   if (!s.email && !s.emailAsked) return "email";
   if (!s.fulfilment) return "fulfilment";
   if (s.fulfilment === "delivery" && !s.addressResolved) return "address";
+  if (s.fulfilment === "pickup" && !s.payChosen) return "pay";
   return "confirm";
 }
 
@@ -346,6 +368,11 @@ function promptFor(s: Session): string {
       return (
         `Please share your *delivery address* — type it out, ` +
         `or tap 📎 → *Location* to send your 📍 live location.`
+      );
+    case "pay":
+      return (
+        `Pickup it is! 🏪 Would you like to *pay now online*, or *pay at the store* ` +
+        `(cash / card / UPI at the counter)?\n\nReply *ONLINE* or *STORE*.`
       );
     case "confirm":
       return confirmPrompt(s);
