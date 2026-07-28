@@ -413,3 +413,33 @@ body > .foot { margin-top: auto; }
 .landing-cta:hover { text-decoration: none; transform: translateY(-2px); box-shadow: 0 12px 26px rgba(37,211,102,.45); color: #fff; }
 .landing-num { color: var(--ink-soft); font-size: .9rem; margin: 0; }
 .landing-staff { color: var(--ink-soft); font-size: .85rem; font-weight: 700; }
+
+/* ─── Wave 2: products (modal, category nav, lightbox) ────────────────── */
+/* #21 category jump-nav + collapsible sections */
+.catnav { display: flex; flex-wrap: wrap; gap: .4rem; margin-bottom: 1.2rem;
+  position: sticky; top: .4rem; z-index: 5; }
+.catnav .chip { font-size: .82rem; }
+.cat-section { scroll-margin-top: 80px; }
+.cat-head { cursor: pointer; user-select: none; }
+.cat-caret { display: inline-block; transition: transform .15s; font-size: .8rem; }
+.cat-section.collapsed .cat-caret { transform: rotate(-90deg); }
+.cat-section.collapsed .cat-body { display: none; }
+
+/* #22 add-item modal (native <dialog>) */
+.dlg { border: none; border-radius: var(--radius); padding: 1.5rem; max-width: 460px; width: 92%;
+  box-shadow: var(--shadow-pop); color: var(--ink); }
+.dlg::backdrop { background: rgba(43,36,34,.45); backdrop-filter: blur(2px); }
+.dlg-head { display: flex; align-items: center; justify-content: space-between; margin-bottom: .3rem; }
+.dlg-head h2 { margin: 0; }
+.dlg-foot { display: flex; gap: .6rem; justify-content: flex-end; margin-top: .4rem; }
+
+/* #5 image lightbox */
+.pthumb[onclick] { cursor: zoom-in; }
+.lightbox { position: fixed; inset: 0; background: rgba(43,36,34,.8); display: none;
+  align-items: center; justify-content: center; z-index: 50; padding: 1.5rem; }
+.lightbox.open { display: flex; }
+.lightbox-inner { position: relative; background: var(--panel); border-radius: var(--radius);
+  padding: 1rem; max-width: min(520px, 92vw); display: flex; flex-direction: column; gap: .8rem; }
+.lightbox-inner img { max-width: 100%; max-height: 70vh; border-radius: var(--radius-sm); object-fit: contain; }
+.lb-bar { display: flex; align-items: center; justify-content: space-between; gap: .8rem; font-weight: 700; }
+.lb-close { position: absolute; top: .5rem; right: .5rem; background: rgba(255,255,255,.85); }

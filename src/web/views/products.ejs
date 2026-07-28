@@ -1,33 +1,36 @@
 <%- include('partials/head') %>
 <%- include('partials/nav') %>
 <main class="container">
-  <div class="eyebrow">Catalogue</div>
-  <h1>Products &amp; stock</h1>
-  <p class="sub"><%= total %> items across <%= groups.length %> categories, in menu order.</p>
+  <div class="page-head">
+    <div>
+      <div class="eyebrow">Catalogue</div>
+      <h1>Products &amp; stock</h1>
+      <p class="sub"><%= total %> items across <%= groups.length %> categories, in menu order.</p>
+    </div>
+    <button type="button" class="btn btn-primary" onclick="document.getElementById('addDlg').showModal()">➕ Add item</button>
+  </div>
   <%- include('partials/flash') %>
 
-  <section class="panel">
-    <h2>➕ Add an item</h2>
-    <form method="post" action="/products" class="grid-form">
-      <input type="hidden" name="_csrf" value="<%= csrfToken %>" />
-      <label>SKU<input name="sku" placeholder="VAN-KONERO" required /></label>
-      <label>Name<input name="name" placeholder="Vanilla Konero" required /></label>
-      <label>Category<input name="category" placeholder="Konero Cones" /></label>
-      <label>Price (<%= currency %>)<input name="price" type="number" step="1" min="0" placeholder="30" required /></label>
-      <label>Stock<input name="stock" type="number" min="0" placeholder="50" /></label>
-      <button class="btn btn-primary">Add item</button>
-    </form>
-    <p class="hint">Bulk-loading a price list? Use <a href="/settings/import">Settings → Import products</a> instead.</p>
-  </section>
+  <!-- #21 Category jump-nav: click a chip to jump straight to that section. -->
+  <% if (groups.length > 1) { %>
+    <nav class="catnav">
+      <% groups.forEach(function(group, gi) { %>
+        <a class="chip" href="#cat-<%= gi %>"><%= group.category %></a>
+      <% }) %>
+    </nav>
+  <% } %>
 
   <% if (total === 0) { %>
     <section class="panel"><p class="empty">No products yet — add one above or import a price list.</p></section>
   <% } %>
 
-  <% groups.forEach(function(group) { %>
-    <section class="panel">
-      <h2>🍨 <%= group.category %> <span class="muted" style="font-weight:600;">· <%= group.items.length %></span></h2>
-      <div class="table-scroll">
+  <% groups.forEach(function(group, gi) { %>
+    <section class="panel cat-section" id="cat-<%= gi %>">
+      <h2 class="cat-head" onclick="this.closest('.cat-section').classList.toggle('collapsed')">
+        <span class="cat-caret">▾</span> 🍨 <%= group.category %>
+        <span class="muted" style="font-weight:600;">· <%= group.items.length %></span>
+      </h2>
+      <div class="table-scroll cat-body">
         <table class="grid-table products-table">
           <thead>
             <tr><th>#</th><th>Photo</th><th>Item</th><th>Price</th><th>Stock</th><th>Active</th><th>Restock</th></tr>
@@ -39,15 +42,17 @@
                 <td>
                   <div class="pcell">
                     <% if (p.image_url) { %>
-                      <img class="pthumb" src="<%= p.image_url %>" alt="" />
+                      <img class="pthumb" src="<%= p.image_url %>" alt="" data-name="<%= p.name %>" data-pid="<%= p.id %>" onclick="openLightbox(this)" title="Click to view / replace" />
                     <% } else { %>
-                      <span class="pthumb pthumb-empty">🍦</span>
-                    <% } %>
-                    <form method="post" action="/products/<%= p.id %>/image" enctype="multipart/form-data" class="upload-form">
-                      <input type="hidden" name="_csrf" value="<%= csrfToken %>" />
-                      <label class="upload-btn" title="Upload photo from your device">📷
-                        <input type="file" name="image" accept="image/*" onchange="this.form.submit()" hidden />
+                      <label class="pthumb pthumb-empty" title="Upload photo">🍦
+                        <input type="file" id="imgfile-<%= p.id %>" name="image" accept="image/*" form="imgform-<%= p.id %>" onchange="document.getElementById('imgform-<%= p.id %>').submit()" hidden />
                       </label>
+                    <% } %>
+                    <form method="post" action="/products/<%= p.id %>/image" enctype="multipart/form-data" id="imgform-<%= p.id %>" class="upload-form">
+                      <input type="hidden" name="_csrf" value="<%= csrfToken %>" />
+                      <% if (p.image_url) { %>
+                        <input type="file" id="imgfile-<%= p.id %>" name="image" accept="image/*" onchange="this.form.submit()" hidden />
+                      <% } %>
                     </form>
                   </div>
                 </td>
@@ -82,4 +87,51 @@
     </section>
   <% }) %>
 </main>
+
+<!-- #22 Add-item modal -->
+<dialog id="addDlg" class="dlg">
+  <form method="post" action="/products" class="stack">
+    <input type="hidden" name="_csrf" value="<%= csrfToken %>" />
+    <div class="dlg-head"><h2>➕ Add an item</h2>
+      <button type="button" class="icon-btn" onclick="document.getElementById('addDlg').close()" aria-label="Close">✕</button></div>
+    <label>Name<input name="name" placeholder="Vanilla Konero" required /></label>
+    <label>SKU<input name="sku" placeholder="VAN-KONERO" required /></label>
+    <label>Category
+      <input name="category" list="catlist" placeholder="Konero Cones" />
+      <datalist id="catlist"><% groups.forEach(function(g){ %><option value="<%= g.category %>"></option><% }) %></datalist>
+    </label>
+    <div class="row" style="gap:.8rem;">
+      <label style="flex:1;">Price (<%= currency %>)<input name="price" type="number" step="1" min="0" placeholder="30" required /></label>
+      <label style="flex:1;">Stock<input name="stock" type="number" min="0" placeholder="50" /></label>
+    </div>
+    <div class="dlg-foot">
+      <button type="button" class="btn" onclick="document.getElementById('addDlg').close()">Cancel</button>
+      <button class="btn btn-primary">Add item</button>
+    </div>
+    <p class="hint">Bulk-loading a price list? Use <a href="/settings/import">Settings → Import products</a>.</p>
+  </form>
+</dialog>
+
+<!-- #5 Image lightbox -->
+<div id="lightbox" class="lightbox" onclick="if(event.target===this)closeLightbox()">
+  <div class="lightbox-inner">
+    <button type="button" class="icon-btn lb-close" onclick="closeLightbox()" aria-label="Close">✕</button>
+    <img id="lbImg" src="" alt="" />
+    <div class="lb-bar"><span id="lbName"></span>
+      <button type="button" id="lbUpload" class="btn btn-sm btn-primary">📷 Replace photo</button></div>
+  </div>
+</div>
+
+<script>
+  function openLightbox(el){
+    var o=document.getElementById('lightbox');
+    document.getElementById('lbImg').src=el.src;
+    document.getElementById('lbName').textContent=el.dataset.name||'';
+    var pid=el.dataset.pid;
+    document.getElementById('lbUpload').onclick=function(){ var f=document.getElementById('imgfile-'+pid); if(f) f.click(); };
+    o.classList.add('open');
+  }
+  function closeLightbox(){ document.getElementById('lightbox').classList.remove('open'); }
+  document.addEventListener('keydown',function(e){ if(e.key==='Escape') closeLightbox(); });
+</script>
 <%- include('partials/foot') %>
