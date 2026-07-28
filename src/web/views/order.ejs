@@ -172,5 +172,45 @@
       </form>
     </section>
   </div>
+
+  <% if (order.fulfilment_type === 'delivery') { %>
+  <div class="detail-grid">
+    <section class="panel" style="grid-column: 1 / -1;">
+      <div class="panel-head">
+        <h2>🛵 Delivery options</h2>
+        <form method="post" action="/orders/<%= order.id %>/delivery-quotes" style="margin:0;">
+          <input type="hidden" name="_csrf" value="<%= csrfToken %>" />
+          <button class="btn btn-sm">🔄 Compare prices</button>
+        </form>
+      </div>
+      <% if (order.delivery_provider) { %>
+        <p>Chosen: <strong><%= order.delivery_provider %></strong><% if (order.delivery_fee_paise != null) { %> · <%= formatMoney(order.delivery_fee_paise) %><% } %><% if (order.delivery_tracking_url) { %> · <a href="<%= order.delivery_tracking_url %>" target="_blank" rel="noopener">track</a><% } %></p>
+      <% } %>
+      <% if (deliveryQuotes && deliveryQuotes.length) { %>
+        <table class="lines">
+          <% deliveryQuotes.forEach(function(q){ %>
+            <tr>
+              <td><strong><%= q.label %></strong><% if (!q.available && q.note) { %> <span class="muted">— <%= q.note %></span><% } %></td>
+              <td class="r"><%= q.feePaise != null ? formatMoney(q.feePaise) : '—' %><% if (q.etaMinutes) { %> <span class="muted">~<%= q.etaMinutes %>m</span><% } %></td>
+              <td class="r">
+                <% if (q.available) { %>
+                <form method="post" action="/orders/<%= order.id %>/delivery-choose" class="inline-form" style="margin:0;">
+                  <input type="hidden" name="_csrf" value="<%= csrfToken %>" />
+                  <input type="hidden" name="provider" value="<%= q.id %>" />
+                  <input type="hidden" name="label" value="<%= q.label %>" />
+                  <input type="hidden" name="fee" value="<%= q.feePaise != null ? (q.feePaise/100) : '' %>" />
+                  <button class="btn btn-sm btn-primary">Choose</button>
+                </form>
+                <% } %>
+              </td>
+            </tr>
+          <% }) %>
+        </table>
+      <% } else { %>
+        <p class="muted">Tap <strong>Compare prices</strong> to quote your own staff and any enabled delivery apps. Set them up in <a href="/settings/delivery">Settings → Delivery apps</a>.</p>
+      <% } %>
+    </section>
+  </div>
+  <% } %>
 </main>
 <%- include('partials/foot') %>

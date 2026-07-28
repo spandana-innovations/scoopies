@@ -12,7 +12,9 @@ import {
   getOrderWithItems,
   orderCounts,
   searchOrders,
+  setDelivery,
 } from "../../db/orders";
+import { getQuotes } from "../../delivery/service";
 import { listDeliveryStaff } from "../../db/deliveryStaff";
 import { conversation } from "../../db/messages";
 import { getCustomer } from "../../db/customers";
@@ -155,6 +157,10 @@ ordersRouter.get("/orders/:id", (req, res) => {
   );
   const flash = req.session.flash;
   req.session.flash = undefined;
+  // Delivery quotes are computed on demand and stashed for one render.
+  const dq = req.session.deliveryQuotes;
+  const deliveryQuotes = dq && dq.id === order.id ? dq.quotes : null;
+  req.session.deliveryQuotes = undefined;
   res.render("order", {
     title: `Order #${order.id}`,
     order,
@@ -162,6 +168,7 @@ ordersRouter.get("/orders/:id", (req, res) => {
     nextStatuses,
     deliveryStaff: listDeliveryStaff(),
     messages: conversation(order.customer_wa_id, 40),
+    deliveryQuotes,
     flash,
     FULFILMENT_TYPE,
     ORDER_STATUS,
@@ -222,6 +229,35 @@ ordersRouter.post("/orders/:id/assign", async (req, res) => {
     assignDeliveryStaff(id, staffId);
     return "Delivery person assigned.";
   });
+});
+
+// Fetch delivery quotes from enabled providers + own staff (cheapest first).
+ordersRouter.post("/orders/:id/delivery-quotes", async (req, res) => {
+  const id = Number(req.params.id);
+  const order = getOrderWithItems(id);
+  if (order) {
+    try {
+      req.session.deliveryQuotes = { id, quotes: await getQuotes(order) };
+    } catch (err) {
+      logger.error({ err, orderId: id }, "Delivery quote fetch failed");
+      req.session.flash = { type: "error", message: "Could not fetch delivery quotes." };
+    }
+  }
+  res.redirect(`/orders/${id}`);
+});
+
+// Choose a delivery option (store provider + fee + tracking link).
+ordersRouter.post("/orders/:id/delivery-choose", (req, res) => {
+  const id = Number(req.params.id);
+  const b = req.body as Record<string, string>;
+  const feeRupees = parseFloat(b.fee ?? "");
+  setDelivery(id, {
+    provider: b.provider || null,
+    feePaise: Number.isFinite(feeRupees) ? Math.round(feeRupees * 100) : null,
+    trackingUrl: (b.tracking_url || "").trim() || null,
+  });
+  req.session.flash = { type: "success", message: `Delivery set to ${b.label || b.provider}.` };
+  res.redirect(`/orders/${id}`);
 });
 
 // Cancel.

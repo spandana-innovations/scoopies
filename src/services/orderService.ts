@@ -310,8 +310,11 @@ async function notifyStatus(orderId: number, status: OrderStatus): Promise<void>
       message =
         `🛵 Good news! *${staff.name}* is on the way with your order #${orderId}.` +
         (phone ? `\n📞 You can reach them on +${phone}` : "") +
+        (order.delivery_tracking_url ? `\n📍 Track it: ${order.delivery_tracking_url}` : "") +
         `\n\nThank you for ordering from ${settings.shopName()} — enjoy! 🍦`;
     }
+  } else if (status === ORDER_STATUS.OUT_FOR_DELIVERY && order.delivery_tracking_url) {
+    message = `🛵 Order #${orderId} is out for delivery!\n📍 Track it: ${order.delivery_tracking_url}\n\nThank you for ordering from ${settings.shopName()} — enjoy! 🍦`;
   }
 
   if (!message) return;

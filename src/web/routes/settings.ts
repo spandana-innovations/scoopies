@@ -14,6 +14,7 @@ import {
   countActiveAdmins,
 } from "../../db/users";
 import * as settings from "../../services/settings";
+import { deliveryConfig, updateDeliveryConfig } from "../../delivery/config";
 import { importCatalogue } from "../../services/catalogueImport";
 import { IDEAL_CATALOGUE_CSV } from "../../data/idealCatalogue";
 
@@ -181,6 +182,23 @@ settingsRouter.post("/settings/payments", (req, res) => {
   logger.info("Payment settings updated");
   req.session.flash = { type: "success", message: "Payment settings saved." };
   res.redirect("/settings/payments");
+});
+
+// ─── Delivery apps ──────────────────────────────────────────────────────────
+settingsRouter.get("/settings/delivery", (req, res) => {
+  res.render("settings-delivery", {
+    title: "Delivery apps",
+    cfg: deliveryConfig(),
+    currency: settings.currencySymbol(),
+    flash: takeFlash(req),
+  });
+});
+
+settingsRouter.post("/settings/delivery", (req, res) => {
+  updateDeliveryConfig(req.body as Record<string, string>);
+  logger.info("Delivery settings updated");
+  req.session.flash = { type: "success", message: "Delivery settings saved." };
+  res.redirect("/settings/delivery");
 });
 
 // ─── Bulk product import ────────────────────────────────────────────────────

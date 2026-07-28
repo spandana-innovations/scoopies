@@ -74,6 +74,9 @@ export interface Order {
   payment_ref: string | null;
   payment_link_url: string | null;
   invoice_no: string | null;
+  delivery_provider: string | null;
+  delivery_fee_paise: number | null;
+  delivery_tracking_url: string | null;
   created_at: string;
   updated_at: string;
   paid_at: string | null;

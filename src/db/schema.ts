@@ -127,6 +127,9 @@ export function migrate(db: Database.Database): void {
   ensureColumn(db, "orders", "payment_ref", "TEXT"); // gateway payment id
   ensureColumn(db, "orders", "payment_link_url", "TEXT");
   ensureColumn(db, "orders", "invoice_no", "TEXT");
+  ensureColumn(db, "orders", "delivery_provider", "TEXT");
+  ensureColumn(db, "orders", "delivery_fee_paise", "INTEGER");
+  ensureColumn(db, "orders", "delivery_tracking_url", "TEXT");
 
   ensureColumn(db, "customers", "profile_pic_url", "TEXT");
   ensureColumn(db, "customers", "contact_phone", "TEXT");

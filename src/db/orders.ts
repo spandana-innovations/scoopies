@@ -109,6 +109,28 @@ export function recordPayment(
     .run({ id, method: opts.method ?? null, ref: opts.ref ?? null, invoiceNo: opts.invoiceNo ?? null });
 }
 
+/** Store the chosen delivery provider, fee and tracking link for an order. */
+export function setDelivery(
+  id: number,
+  opts: { provider?: string | null; feePaise?: number | null; trackingUrl?: string | null }
+): void {
+  getDb()
+    .prepare(
+      `UPDATE orders SET
+         delivery_provider = COALESCE(@provider, delivery_provider),
+         delivery_fee_paise = COALESCE(@fee, delivery_fee_paise),
+         delivery_tracking_url = COALESCE(@url, delivery_tracking_url),
+         updated_at = datetime('now')
+       WHERE id = @id`
+    )
+    .run({
+      id,
+      provider: opts.provider ?? null,
+      fee: opts.feePaise ?? null,
+      url: opts.trackingUrl ?? null,
+    });
+}
+
 /** Find an order by its Razorpay reference id (ORDER<id>). */
 export function findByReference(reference: string): Order | undefined {
   const m = /^ORDER(\d+)$/.exec(reference);
