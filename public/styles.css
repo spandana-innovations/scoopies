@@ -63,7 +63,7 @@ h2 { font-family: var(--font-head); font-weight: 600; font-size: 1.12rem; margin
 /* ─── Top bar ─────────────────────────────────────────────────────────── */
 .topbar {
   display: flex; align-items: center; gap: 1.25rem;
-  padding: .6rem 1.4rem;
+  padding: .6rem 2rem;
   background: linear-gradient(120deg, var(--pink) 0%, #f3b4cd 55%, var(--lemon) 165%);
   border-bottom: 3px solid #fff;
   box-shadow: var(--shadow-soft);
@@ -96,7 +96,8 @@ h2 { font-family: var(--font-head); font-weight: 600; font-size: 1.12rem; margin
 .who { color: #5c2a43; font-size: .85rem; font-weight: 700; }
 .who small { display: block; font-weight: 600; opacity: .7; font-size: .7rem; }
 
-.container { max-width: 1060px; margin: 1.6rem auto; padding: 0 1.4rem; }
+/* Dashboard is a desktop/in-store tool — use the full screen width. */
+.container { max-width: 100%; margin: 1.6rem auto; padding: 0 2rem; }
 
 /* ─── Buttons ─────────────────────────────────────────────────────────── */
 .btn {
@@ -445,7 +446,7 @@ body > .foot { margin-top: auto; }
 .lb-close { position: absolute; top: .5rem; right: .5rem; background: rgba(255,255,255,.85); }
 
 /* ─── Wave 3: packing/KDS board + inline status ──────────────────────── */
-.container.wide { max-width: 1320px; }
+.container.wide { max-width: 100%; }
 
 /* restructured order card: link area + quick-status footer */
 .order-card-link { display: block; color: inherit; }
