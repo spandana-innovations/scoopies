@@ -4,14 +4,14 @@
   <%- include('partials/settings-nav') %>
   <%- include('partials/flash') %>
 
-  <section class="panel" style="max-width: 680px;">
+  <section class="panel">
     <h2>💳 Payments (Razorpay)</h2>
     <p class="muted">
       Status:
       <% if (configured) { %><strong style="color:var(--ok);">Connected</strong><% } else { %><strong style="color:var(--danger);">Not set up</strong> — customers get a UPI/sample QR until you add keys.<% } %>
     </p>
 
-    <form method="post" action="/settings/payments" class="stack">
+    <form method="post" action="/settings/payments" class="settings-form">
       <input type="hidden" name="_csrf" value="<%= csrfToken %>" />
 
       <label>Razorpay Key ID
@@ -32,7 +32,7 @@
 
       <hr style="border:none; border-top:1.5px dashed var(--line-strong); margin:.4rem 0;" />
       <h2 style="font-size:1rem;">Invoice details</h2>
-      <label>Shop address <span class="muted">(shown on the invoice)</span>
+      <label class="full">Shop address <span class="muted">(shown on the invoice)</span>
         <textarea name="shop_address" rows="2" placeholder="Shop no., street, area, city, PIN"><%= values.shop_address %></textarea>
       </label>
       <label>GSTIN <span class="muted">(optional)</span>

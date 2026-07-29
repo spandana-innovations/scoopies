@@ -6,9 +6,9 @@
   <p class="sub">Update your own sign-in password.</p>
   <%- include('partials/flash') %>
 
-  <section class="panel" style="max-width: 460px;">
+  <section class="panel">
     <h2>Change password</h2>
-    <form method="post" action="/account/password" class="stack">
+    <form method="post" action="/account/password" class="settings-form">
       <input type="hidden" name="_csrf" value="<%= csrfToken %>" />
       <label>Current password
         <input type="password" name="current" autocomplete="current-password" required />

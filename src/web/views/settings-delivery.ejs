@@ -4,11 +4,11 @@
   <%- include('partials/settings-nav') %>
   <%- include('partials/flash') %>
 
-  <section class="panel" style="max-width: 720px;">
+  <section class="panel">
     <h2>🛵 Delivery apps</h2>
     <p class="muted">Enable one or more delivery partners to compare live prices per order, or just use your own staff. Cheapest quote wins.</p>
 
-    <form method="post" action="/settings/delivery" class="stack">
+    <form method="post" action="/settings/delivery" class="settings-form">
       <input type="hidden" name="_csrf" value="<%= csrfToken %>" />
 
       <div class="prov-card">

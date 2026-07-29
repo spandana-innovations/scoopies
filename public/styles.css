@@ -499,3 +499,26 @@ body > .foot { margin-top: auto; }
 .wa-qr { width: 300px; max-width: 80vw; border: 1.5px solid var(--line); border-radius: var(--radius-sm);
   padding: 10px; background: #fff; margin: .5rem auto; display: block; }
 .wa-steps { text-align: left; max-width: 340px; margin: 1rem auto; color: var(--ink-soft); line-height: 1.7; }
+
+/* ─── Sticky filters/toolbars under the top bar ──────────────────────── */
+.filterbar, .toolbar {
+  position: sticky; top: 64px; z-index: 30;
+  background: var(--cream);
+  padding: .55rem 0; margin-bottom: 1rem;
+  box-shadow: 0 8px 8px -8px rgba(120,80,100,.18);
+}
+.catnav { top: 64px; }
+
+/* ─── Wide settings forms (fill the viewport, flow fields into columns) ── */
+.settings-form { display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
+  gap: 1rem 1.5rem; align-items: start; }
+.settings-form label { display: block; }
+.settings-form .full,
+.settings-form > button,
+.settings-form > h2,
+.settings-form > p,
+.settings-form > .flash,
+.settings-form > hr { grid-column: 1 / -1; }
+.settings-form > button { justify-self: start; }
+.prov-card { border: 1.5px solid var(--line); border-radius: var(--radius-sm); padding: 1rem;
+  display: flex; flex-direction: column; gap: .55rem; background: var(--cream); }
