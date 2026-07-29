@@ -85,6 +85,12 @@ h2 { font-family: var(--font-head); font-weight: 600; font-size: 1.12rem; margin
 }
 .mainnav a:hover { text-decoration: none; background: rgba(255,255,255,.45); }
 .mainnav a.active { background: #fff; color: var(--pink-deeper); box-shadow: var(--shadow-soft); }
+.mainnav a .ic { font-size: 1rem; margin-right: .1rem; }
+/* The three operational tabs (Packing / Orders / Delivery) stand out as pills. */
+.mainnav a.hl { background: rgba(255,255,255,.6); color: var(--pink-deeper); box-shadow: var(--shadow-soft); }
+.mainnav a.hl:hover { background: #fff; }
+.mainnav a.hl.active { background: #fff; box-shadow: var(--shadow-pop); }
+.nav-div { width: 1.5px; align-self: stretch; margin: .2rem .5rem; background: rgba(255,255,255,.55); border-radius: 2px; }
 
 .topbar-right { display: flex; align-items: center; gap: .9rem; }
 .wa-status { display: inline-flex; align-items: center; gap: .4rem; font-size: .78rem; font-weight: 700;

@@ -4,12 +4,13 @@
     <span class="brand-word"><%= shopName %></span>
   </a>
   <nav class="mainnav">
-    <a href="/orders" class="<%= (path.startsWith('/orders') || path.startsWith('/archive')) && path !== '/orders/new' ? 'active' : '' %>">Orders</a>
-    <a href="/pack" class="<%= path.startsWith('/pack') ? 'active' : '' %>">Packing</a>
-    <a href="/customers" class="<%= path.startsWith('/customers') || path.startsWith('/chat') ? 'active' : '' %>">Customers</a>
-    <a href="/products" class="<%= path.startsWith('/products') ? 'active' : '' %>">Products</a>
-    <a href="/reports" class="<%= path.startsWith('/reports') ? 'active' : '' %>">Reports</a>
-    <a href="/staff" class="<%= path.startsWith('/staff') ? 'active' : '' %>">Delivery</a>
+    <a href="/pack" class="hl <%= path.startsWith('/pack') ? 'active' : '' %>"><span class="ic">📦</span> Packing</a>
+    <a href="/orders" class="hl <%= (path.startsWith('/orders') || path.startsWith('/archive')) && path !== '/orders/new' ? 'active' : '' %>"><span class="ic">🧾</span> Orders</a>
+    <a href="/staff" class="hl <%= path.startsWith('/staff') ? 'active' : '' %>"><span class="ic">🛵</span> Delivery</a>
+    <span class="nav-div"></span>
+    <a href="/customers" class="<%= path.startsWith('/customers') || path.startsWith('/chat') ? 'active' : '' %>"><span class="ic">👥</span> Customers</a>
+    <a href="/products" class="<%= path.startsWith('/products') ? 'active' : '' %>"><span class="ic">🍦</span> Products</a>
+    <a href="/reports" class="<%= path.startsWith('/reports') ? 'active' : '' %>"><span class="ic">📊</span> Reports</a>
   </nav>
   <div class="topbar-right">
     <a class="wa-status <%= typeof whatsappReady !== 'undefined' && whatsappReady ? 'wa-on' : 'wa-off' %>"
