@@ -1,0 +1,48 @@
+<%- include('partials/head') %>
+<%- include('partials/nav') %>
+<main class="container narrow">
+  <div class="eyebrow">Connection</div>
+  <h1>WhatsApp</h1>
+  <p class="sub">Link or re-link the shop's WhatsApp number here — no server access needed.</p>
+  <%- include('partials/flash') %>
+
+  <section class="panel center">
+    <% if (ready) { %>
+      <div class="wa-big wa-ok">🟢 Connected</div>
+      <p class="muted">Your shop number is linked and receiving orders. You're all set.</p>
+      <form method="post" action="/whatsapp/relink" style="margin-top:1rem;"
+            onsubmit="return confirm('This unlinks the current number and shows a new QR to link again. Continue?');">
+        <input type="hidden" name="_csrf" value="<%= csrfToken %>" />
+        <button class="btn">🔁 Link a different number</button>
+      </form>
+
+    <% } else if (qrDataUrl) { %>
+      <div class="wa-big wa-wait">📲 Scan to connect</div>
+      <img class="wa-qr" src="<%= qrDataUrl %>" alt="WhatsApp QR code" />
+      <ol class="wa-steps">
+        <li>Open <strong>WhatsApp</strong> on the shop phone</li>
+        <li>Tap <strong>⋮ / Settings → Linked Devices</strong></li>
+        <li>Tap <strong>Link a device</strong> and scan this code</li>
+      </ol>
+      <p class="muted">This page refreshes automatically — the QR updates on its own, and it'll flip to “Connected” once you scan.</p>
+
+    <% } else { %>
+      <div class="wa-big wa-off">🔴 <%= status.loggedOut ? 'Logged out' : 'Not connected' %></div>
+      <p class="muted">
+        <% if (status.state === 'starting') { %>
+          Starting the connector and generating a QR… this page will refresh.
+        <% } else { %>
+          Waiting to reconnect. If it doesn't come back, tap below to link again.
+        <% } %>
+      </p>
+      <form method="post" action="/whatsapp/relink" style="margin-top:1rem;">
+        <input type="hidden" name="_csrf" value="<%= csrfToken %>" />
+        <button class="btn btn-primary">🔗 Link WhatsApp now</button>
+      </form>
+    <% } %>
+  </section>
+</main>
+<% if (!ready) { %>
+<script>setTimeout(function(){ location.reload(); }, 6000);</script>
+<% } %>
+<%- include('partials/foot') %>

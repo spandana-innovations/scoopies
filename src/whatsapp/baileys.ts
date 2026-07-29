@@ -38,6 +38,7 @@ import { getCustomer, touchCustomer, setProfilePic, setChatJid, customerOrders }
 import { STATUS_LABELS } from "../domain/types";
 import { ownerWhatsapp } from "../services/settings";
 import { getMessenger, setMessenger } from "./registry";
+import { setWaStatus, setRelink } from "./status";
 import type { Messenger } from "./types";
 
 // Baileys is chatty; keep its internal logging quiet and route real events
@@ -109,7 +110,7 @@ async function fetchAvatar(sock: WASocket, chatJid: string, number: string): Pro
 
 export async function startBaileys(): Promise<Messenger> {
   fs.mkdirSync(config.authDir, { recursive: true });
-  const { state, saveCreds } = await useMultiFileAuthState(config.authDir);
+  let auth = await useMultiFileAuthState(config.authDir);
 
   let version: [number, number, number] | undefined;
   try {
@@ -121,29 +122,40 @@ export async function startBaileys(): Promise<Messenger> {
   let sock!: WASocket;
   let ready = false;
 
+  // Wipe the stored session and re-init so the next connect() emits a fresh QR.
+  const resetAuth = async () => {
+    try {
+      fs.rmSync(config.authDir, { recursive: true, force: true });
+    } catch {
+      /* ignore */
+    }
+    fs.mkdirSync(config.authDir, { recursive: true });
+    auth = await useMultiFileAuthState(config.authDir);
+  };
+
   const connect = () => {
     sock = makeWASocket({
       version,
-      auth: state,
+      auth: auth.state,
       logger: baileysLogger,
       browser: [config.shopName, "Chrome", "1.0.0"],
       markOnlineOnConnect: false,
     });
 
-    sock.ev.on("creds.update", saveCreds);
+    sock.ev.on("creds.update", () => auth.saveCreds());
 
-    sock.ev.on("connection.update", (update) => {
+    sock.ev.on("connection.update", async (update) => {
       const { connection, lastDisconnect, qr } = update;
 
       if (qr) {
-        logger.info(
-          "Scan this QR in WhatsApp → Settings → Linked Devices to connect the shop number:"
-        );
+        setWaStatus({ state: "qr", qr, loggedOut: false });
+        logger.info("New WhatsApp QR available — open the dashboard → WhatsApp to scan.");
         qrcodeTerminal.generate(qr, { small: true });
       }
 
       if (connection === "open") {
         ready = true;
+        setWaStatus({ state: "open", qr: null, reason: null, loggedOut: false });
         logger.info("WhatsApp connected and ready");
       }
 
@@ -152,11 +164,13 @@ export async function startBaileys(): Promise<Messenger> {
         const statusCode = (lastDisconnect?.error as Boom | undefined)?.output
           ?.statusCode;
         const loggedOut = statusCode === DisconnectReason.loggedOut;
+        setWaStatus({ state: "close", qr: null, reason: statusCode ? String(statusCode) : null, loggedOut });
         logger.warn({ statusCode }, "WhatsApp connection closed");
         if (loggedOut) {
-          logger.error(
-            `Logged out. Delete the auth folder (${config.authDir}) and restart to re-link.`
-          );
+          // Session invalidated — clear it and reconnect to get a fresh QR.
+          logger.warn("Logged out; clearing session and requesting a new QR.");
+          await resetAuth();
+          connect();
         } else {
           setTimeout(connect, 3000);
         }
@@ -176,6 +190,18 @@ export async function startBaileys(): Promise<Messenger> {
   };
 
   connect();
+
+  // Let the dashboard force a fresh link (log out → clear session → new QR).
+  setRelink(async () => {
+    try {
+      await sock.logout();
+    } catch {
+      /* may already be disconnected */
+    }
+    await resetAuth();
+    setWaStatus({ state: "starting", qr: null, loggedOut: false });
+    connect();
+  });
 
   const messenger: Messenger = {
     isReady: () => ready,

@@ -30,6 +30,7 @@ import { customersRouter } from "./routes/customers";
 import { reportsRouter } from "./routes/reports";
 import { chatRouter } from "./routes/chat";
 import { packRouter } from "./routes/pack";
+import { whatsappRouter } from "./routes/whatsapp";
 
 /**
  * Ensures there is at least one admin. On a fresh database this creates the
@@ -148,6 +149,7 @@ export function createServer(): express.Express {
   app.use(authRouter);
   app.use(ordersRouter);
   app.use(packRouter);
+  app.use(whatsappRouter);
   app.use(productsRouter);
   app.use(customersRouter);
   app.use(reportsRouter);

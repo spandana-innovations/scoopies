@@ -12,10 +12,11 @@
     <a href="/staff" class="<%= path.startsWith('/staff') ? 'active' : '' %>">Delivery</a>
   </nav>
   <div class="topbar-right">
-    <span class="wa-status <%= typeof whatsappReady !== 'undefined' && whatsappReady ? 'wa-on' : 'wa-off' %>"
-          title="<%= typeof whatsappReady !== 'undefined' && whatsappReady ? 'WhatsApp connected' : 'WhatsApp not linked' %>">
+    <a class="wa-status <%= typeof whatsappReady !== 'undefined' && whatsappReady ? 'wa-on' : 'wa-off' %>"
+       href="/whatsapp"
+       title="<%= typeof whatsappReady !== 'undefined' && whatsappReady ? 'WhatsApp connected — click to manage' : 'WhatsApp not linked — click to connect' %>">
       <span class="dot"></span> WhatsApp
-    </span>
+    </a>
     <a class="who <%= path.startsWith('/account') ? 'active' : '' %>" href="/account" title="Your account">
       <%= username %><% if (typeof role !== 'undefined' && role) { %><small><%= role %></small><% } %>
     </a>

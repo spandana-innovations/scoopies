@@ -482,3 +482,14 @@ body > .foot { margin-top: auto; }
 .pill { font-size: .68rem; font-weight: 800; padding: .12rem .5rem; border-radius: 999px; }
 .pill-deliver { background: #eaf1ff; color: #2f5bd0; }
 .pill-pickup { background: #eaf7ea; color: #2e8b57; }
+
+/* ─── WhatsApp connect page ───────────────────────────────────────────── */
+.wa-status { text-decoration: none; cursor: pointer; }
+.wa-status:hover { text-decoration: none; filter: brightness(1.03); }
+.wa-big { font-family: var(--font-head); font-weight: 700; font-size: 1.5rem; margin-bottom: .4rem; }
+.wa-ok { color: var(--ok); }
+.wa-wait { color: var(--pink-deep); }
+.wa-off { color: var(--danger); }
+.wa-qr { width: 300px; max-width: 80vw; border: 1.5px solid var(--line); border-radius: var(--radius-sm);
+  padding: 10px; background: #fff; margin: .5rem auto; display: block; }
+.wa-steps { text-align: left; max-width: 340px; margin: 1rem auto; color: var(--ink-soft); line-height: 1.7; }
