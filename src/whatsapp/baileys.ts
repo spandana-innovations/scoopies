@@ -133,7 +133,12 @@ export async function startBaileys(): Promise<Messenger> {
     auth = await useMultiFileAuthState(config.authDir);
   };
 
+  // Only the newest socket is "live" — a generation token makes stale sockets'
+  // events (from an old logout/reconnect) no-ops, so reconnects never stack.
+  let gen = 0;
+
   const connect = () => {
+    const myGen = ++gen;
     sock = makeWASocket({
       version,
       auth: auth.state,
@@ -145,6 +150,7 @@ export async function startBaileys(): Promise<Messenger> {
     sock.ev.on("creds.update", () => auth.saveCreds());
 
     sock.ev.on("connection.update", async (update) => {
+      if (myGen !== gen) return; // superseded by a newer socket
       const { connection, lastDisconnect, qr } = update;
 
       if (qr) {
@@ -166,19 +172,21 @@ export async function startBaileys(): Promise<Messenger> {
         const loggedOut = statusCode === DisconnectReason.loggedOut;
         setWaStatus({ state: "close", qr: null, reason: statusCode ? String(statusCode) : null, loggedOut });
         logger.warn({ statusCode }, "WhatsApp connection closed");
+        if (myGen !== gen) return; // a newer connect already took over
         if (loggedOut) {
-          // Session invalidated — clear it and reconnect to get a fresh QR.
           logger.warn("Logged out; clearing session and requesting a new QR.");
           await resetAuth();
-          connect();
+          if (myGen === gen) connect();
         } else {
-          setTimeout(connect, 3000);
+          setTimeout(() => {
+            if (myGen === gen) connect();
+          }, 3000);
         }
       }
     });
 
     sock.ev.on("messages.upsert", async ({ messages, type }) => {
-      if (type !== "notify") return;
+      if (myGen !== gen || type !== "notify") return;
       for (const msg of messages) {
         try {
           await handleIncoming(sock, msg);
@@ -191,12 +199,14 @@ export async function startBaileys(): Promise<Messenger> {
 
   connect();
 
-  // Let the dashboard force a fresh link (log out → clear session → new QR).
+  // Dashboard "Link / re-link": invalidate the current socket, clear the
+  // session, and start a single fresh socket that emits a new QR.
   setRelink(async () => {
+    gen++; // retire the current socket's handlers immediately
     try {
-      await sock.logout();
+      sock.end(undefined as unknown as Error);
     } catch {
-      /* may already be disconnected */
+      /* already down */
     }
     await resetAuth();
     setWaStatus({ state: "starting", qr: null, loggedOut: false });
