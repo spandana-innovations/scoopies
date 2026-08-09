@@ -45,10 +45,10 @@ export async function getQuotes(order: OrderWithItems): Promise<DeliveryQuote[]>
 async function quoteProvider(p: ProviderConfig, order: OrderWithItems): Promise<DeliveryQuote> {
   const base: DeliveryQuote = { id: p.id, label: p.label, feePaise: null, etaMinutes: null, available: false };
   if (!p.key || !p.url) {
-    return { ...base, note: "Add API key + quote URL to enable" };
+    return { ...base, note: "Not set up yet" };
   }
   if (order.latitude == null || order.longitude == null) {
-    return { ...base, note: "Needs a drop location (customer must share a pin)" };
+    return { ...base, note: "No delivery location shared yet" };
   }
   try {
     const controller = new AbortController();
@@ -68,15 +68,15 @@ async function quoteProvider(p: ProviderConfig, order: OrderWithItems): Promise<
       }),
     }).finally(() => clearTimeout(timer));
 
-    if (!res.ok) return { ...base, note: `Provider returned ${res.status}` };
+    if (!res.ok) return { ...base, note: "Couldn't get a price right now" };
     const json = (await res.json()) as Record<string, unknown>;
     const fee = pickFee(json);
     const eta = pickEta(json);
-    if (fee == null) return { ...base, note: "Couldn't read a fee from the response" };
+    if (fee == null) return { ...base, note: "Couldn't get a price right now" };
     return { ...base, available: true, feePaise: fee, etaMinutes: eta };
   } catch (err) {
     logger.warn({ err, provider: p.id }, "Delivery quote failed");
-    return { ...base, note: "No response from provider" };
+    return { ...base, note: "No response — try again" };
   }
 }
 

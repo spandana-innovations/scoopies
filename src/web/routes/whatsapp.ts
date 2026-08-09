@@ -28,11 +28,11 @@ whatsappRouter.post("/whatsapp/relink", async (req, res) => {
   try {
     const ok = await requestRelink();
     req.session.flash = ok
-      ? { type: "success", message: "Re-linking… a fresh QR will appear here in a few seconds." }
-      : { type: "error", message: "WhatsApp connector isn't running yet — try again shortly." };
+      ? { type: "success", message: "Getting your QR code ready — it'll appear here in a few seconds." }
+      : { type: "error", message: "WhatsApp isn't ready yet — please try again in a moment." };
   } catch (err) {
     logger.error({ err }, "WhatsApp relink failed");
-    req.session.flash = { type: "error", message: "Couldn't start re-link. Try again." };
+    req.session.flash = { type: "error", message: "Something went wrong — please try again." };
   }
   res.redirect("/whatsapp");
 });

@@ -3,17 +3,17 @@
 <main class="container narrow">
   <div class="eyebrow">Connection</div>
   <h1>WhatsApp</h1>
-  <p class="sub">Link or re-link the shop's WhatsApp number here — no server access needed.</p>
+  <p class="sub">Connect the shop's WhatsApp number so customers can order.</p>
   <%- include('partials/flash') %>
 
   <section class="panel center">
     <% if (ready) { %>
       <div class="wa-big wa-ok">🟢 Connected</div>
-      <p class="muted">Your shop number is linked and receiving orders. You're all set.</p>
+      <p class="muted">Your WhatsApp number is connected and taking orders. You're all set!</p>
       <form method="post" action="/whatsapp/relink" style="margin-top:1rem;"
-            onsubmit="return confirm('This unlinks the current number and shows a new QR to link again. Continue?');">
+            onsubmit="return confirm('This will disconnect the current number and let you connect a different one. Continue?');">
         <input type="hidden" name="_csrf" value="<%= csrfToken %>" />
-        <button class="btn">🔁 Link a different number</button>
+        <button class="btn">🔁 Connect a different number</button>
       </form>
 
     <% } else if (qrDataUrl) { %>
@@ -24,24 +24,21 @@
         <li>Tap <strong>⋮ / Settings → Linked Devices</strong></li>
         <li>Tap <strong>Link a device</strong> and scan this code</li>
       </ol>
-      <p class="muted">This page refreshes automatically — the QR updates on its own, and it'll flip to “Connected” once you scan.</p>
+      <p class="muted">Keep this page open — it'll turn green as soon as you scan. 🍦</p>
 
     <% } else { %>
-      <div class="wa-big wa-off">🔴 <%= status.loggedOut ? 'Logged out' : 'Not connected' %></div>
+      <div class="wa-big wa-off">🔴 Not connected</div>
       <p class="muted">
         <% if (status.state === 'starting') { %>
-          Starting the connector and generating a QR… this page will refresh.
+          Getting your QR code ready…
         <% } else { %>
-          Waiting to reconnect. If it doesn't come back, tap below to link again.
+          Your WhatsApp isn't connected right now. Tap below to connect it.
         <% } %>
       </p>
       <form method="post" action="/whatsapp/relink" style="margin-top:1rem;">
         <input type="hidden" name="_csrf" value="<%= csrfToken %>" />
-        <button class="btn btn-primary">🔗 Link WhatsApp now</button>
+        <button class="btn btn-primary">🔗 Connect WhatsApp</button>
       </form>
-      <p class="muted" style="margin-top:1rem; font-size:.8rem;">
-        Diagnostic — state: <code><%= status.state %></code><% if (status.reason) { %> · last reason: <code><%= status.reason %></code><% } %>
-      </p>
     <% } %>
   </section>
 </main>
