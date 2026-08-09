@@ -123,13 +123,17 @@ export async function startBaileys(): Promise<Messenger> {
   let ready = false;
 
   // Wipe the stored session and re-init so the next connect() emits a fresh QR.
+  // NB: authDir is a Docker volume mount point — removing the directory itself
+  // fails with EBUSY, so we clear its *contents* instead.
   const resetAuth = async () => {
     try {
-      fs.rmSync(config.authDir, { recursive: true, force: true });
-    } catch {
-      /* ignore */
+      fs.mkdirSync(config.authDir, { recursive: true });
+      for (const entry of fs.readdirSync(config.authDir)) {
+        fs.rmSync(path.join(config.authDir, entry), { recursive: true, force: true });
+      }
+    } catch (err) {
+      logger.warn({ err }, "Could not fully clear WhatsApp auth dir");
     }
-    fs.mkdirSync(config.authDir, { recursive: true });
     auth = await useMultiFileAuthState(config.authDir);
   };
 
