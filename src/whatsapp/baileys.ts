@@ -17,7 +17,7 @@ import { listProductGroups, getProductByItemNumber } from "../db/products";
 import { logMessage } from "../db/messages";
 import { shopName } from "../services/settings";
 import { createOrderFromCart } from "../services/orderService";
-import { parseNativeOrder, parseTextCart, type RawOrderProduct } from "./cartParser";
+import { parseNativeOrder, parseTextCart, suggestProducts, type RawOrderProduct } from "./cartParser";
 import { getCart, addToCart, clearCart, cartTotalPaise } from "./cartStore";
 import {
   isCheckingOut,
@@ -540,13 +540,28 @@ async function handleText(
     return;
   }
 
+  // "Did you mean…" — fuzzy-match the phrase to real items before giving up,
+  // so typos and loose names ("belgan choclate") still land somewhere useful.
+  const guesses = suggestProducts(trimmed);
+  if (guesses.length) {
+    const list = guesses
+      .map((p) => `${p.item_number ?? "•"}. ${p.name} — ${formatMoney(p.price_paise)}`)
+      .join("\n");
+    await send(
+      `Hmm, I couldn't find *"${trimmed}"* exactly. Did you mean:\n${list}\n\n` +
+        `Add one by number, e.g. *item ${guesses[0].item_number ?? 1} x 1* — ` +
+        `or send *menu*, or *help me choose*.`
+    );
+    return;
+  }
+
   // Fallback help — never creates an order.
   await send(
-    `Sorry, I didn't quite catch that. Here's how to order:\n\n` +
-      `📋 Send *menu* to see items with numbers\n` +
-      `➕ Add items by number, e.g. *item 2 x 5, item 34 x 3*\n` +
-      `   …or by name, e.g. *2 Vanilla Konero, 1 Cassata Slice*\n` +
-      `💬 Or ask me things like *what's popular* or *chocolate flavours*\n` +
+    `Sorry, I didn't quite catch that. 🍦 You can:\n\n` +
+      `🍨 Tell me a *category* (candies, scoops, tubs…) or a flavour\n` +
+      `➕ Add by number, e.g. *item 2 x 5, item 34 x 3*\n` +
+      `💬 Ask me *what's popular*, *under 50*, or *chocolate*\n` +
+      `🎡 Or try *surprise me* / *help me choose*\n` +
       `✅ Then reply *CONFIRM* to place your order`
   );
 }

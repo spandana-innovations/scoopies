@@ -1,6 +1,7 @@
 import { listProducts, getProductByItemNumber } from "../db/products";
 import type { Product } from "../domain/types";
 import type { IncomingOrder } from "./types";
+import { allTokensPresent, bestMatches } from "./match";
 
 type CartLine = IncomingOrder["lines"][number];
 
@@ -46,8 +47,10 @@ export function parseTextCart(text: string): IncomingOrder["lines"] {
   const catalogue = listProducts();
   if (catalogue.length === 0) return [];
 
+  // Split on newlines, commas, "and", "&", "+", "plus" so a single message like
+  // "2 vanilla and 1 choco cone, 3 mango kulfi" becomes separate order lines.
   const chunks = text
-    .split(/[\n,]+/)
+    .split(/[\n,]+|\s+and\s+|\s*&\s*|\s*\+\s*|\s+plus\s+/i)
     .map((c) => c.trim())
     .filter(Boolean);
 
@@ -112,21 +115,40 @@ function matchChunk(
     .trim();
   if (!namePart) return null;
 
-  // Prefer an exact (case-insensitive) name match, then a contains match.
+  // 1) Exact name, then a plain contains match.
   const exact = catalogue.find((p) => p.name.toLowerCase() === namePart);
-  const partial =
+  let match =
     exact ??
     catalogue.find(
       (p) =>
         p.name.toLowerCase().includes(namePart) ||
         namePart.includes(p.name.toLowerCase())
     );
-  if (!partial) return null;
+
+  // 2) Token-overlap: every meaningful word the customer typed is in the name
+  //    ("belgian choco" → "Belgian Chocolate"). Prefer the most generic (shortest).
+  if (!match) {
+    const candidates = catalogue
+      .filter((p) => allTokensPresent(namePart, p.name))
+      .sort((a, b) => a.name.length - b.name.length);
+    if (candidates.length) match = candidates[0];
+  }
+
+  if (!match) return null;
 
   return {
-    productRef: partial.sku,
-    name: partial.name,
+    productRef: match.sku,
+    name: match.name,
     quantity: quantity > 0 ? quantity : 1,
-    unitPricePaise: partial.price_paise,
+    unitPricePaise: match.price_paise,
   };
+}
+
+/** Closest catalogue items to a free-text phrase, for "did you mean…" replies. */
+export function suggestProducts(text: string, limit = 4): Product[] {
+  const catalogue = listProducts();
+  if (catalogue.length === 0) return [];
+  // Strip a leading quantity so "3 choclate" suggests on "choclate".
+  const phrase = text.replace(/^\s*\d+\s*x?\s+/i, "").replace(/\s*[x*]\s*\d+$/i, "").trim();
+  return bestMatches(phrase || text, catalogue, limit);
 }

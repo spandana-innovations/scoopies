@@ -53,6 +53,27 @@ export function assistantReply(text: string): string | null {
 
   const has = (re: RegExp) => re.test(lower);
 
+  // Price queries: "under 50", "below 100", "less than 80".
+  const priceM = lower.match(/(?:under|below|less than|upto|up to|within|max)\s*(?:rs\.?|₹|inr)?\s*(\d{2,4})/);
+  if (priceM) {
+    const cap = parseInt(priceM[1], 10) * 100;
+    const items = catalogue
+      .filter((p) => p.price_paise <= cap)
+      .sort((a, b) => a.price_paise - b.price_paise);
+    return items.length
+      ? `Here's what's ${formatMoney(cap)} or under:\n${fmt(items)}${orderHint()}`
+      : `Hmm, I don't have anything under ${formatMoney(cap)} right now — send *menu* to see everything. 🍦`;
+  }
+  // Cheapest / premium.
+  if (has(/\b(cheap|cheapest|budget|affordable|lowest|pocket)\b/)) {
+    const items = [...catalogue].sort((a, b) => a.price_paise - b.price_paise);
+    return `💰 Our most wallet-friendly picks:\n${fmt(items, 8)}${orderHint()}`;
+  }
+  if (has(/\b(premium|expensive|priciest|luxury|fancy|top end|best quality)\b/)) {
+    const items = [...catalogue].sort((a, b) => b.price_paise - a.price_paise);
+    return `✨ Our premium range:\n${fmt(items, 8)}${orderHint()}`;
+  }
+
   // Recommendations / popular / best.
   if (has(/\b(popular|best|bestsell|recommend|suggest|nice|good|top|favourite|favorite|what should|whats good|what's good|speciality|specialty)\b/)) {
     const picks = POPULAR.map((n) => catalogue.find((p) => p.name.toLowerCase() === n.toLowerCase())).filter(
