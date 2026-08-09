@@ -34,3 +34,9 @@
     </form>
   </div>
 </header>
+<% if (typeof securityWarnings !== 'undefined' && securityWarnings.length) { %>
+  <div class="secbar">
+    🔒 <strong>Security:</strong>
+    <% securityWarnings.forEach(function(w, i){ %><%= i ? ' · ' : '' %><%= w %><% }) %>
+  </div>
+<% } %>

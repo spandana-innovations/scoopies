@@ -2,6 +2,7 @@ import { Router } from "express";
 import { requireAuth } from "../auth";
 import { logger } from "../../utils/logger";
 import { getUserById, updatePassword, verifyPassword } from "../../db/users";
+import { refreshSecurityWarnings } from "../../security";
 
 export const accountRouter = Router();
 accountRouter.use(requireAuth);
@@ -33,6 +34,7 @@ accountRouter.post("/account/password", (req, res) => {
   }
 
   updatePassword(user.id, nextPw);
+  refreshSecurityWarnings();
   logger.info({ username: user.username }, "Dashboard password changed");
   req.session.flash = { type: "success", message: "Password updated." };
   res.redirect("/account");

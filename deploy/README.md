@@ -47,6 +47,38 @@ sudo systemctl disable --now scoopies-deploy.timer   # pause
 sudo systemctl enable --now scoopies-deploy.timer    # resume
 ```
 
+## Database backups
+
+A daily timer takes a consistent SQLite backup (rotated, newest 14 kept) into
+`./backups`. Install once on the VPS:
+
+```bash
+cd ~/scoopies
+sudo cp deploy/scoopies-backup.service deploy/scoopies-backup.timer /etc/systemd/system/
+sudo systemctl daemon-reload
+sudo systemctl enable --now scoopies-backup.timer
+```
+
+Everyday use:
+```bash
+systemctl list-timers scoopies-backup.timer     # when it next runs
+sudo systemctl start scoopies-backup.service     # back up right now
+ls -lh ~/scoopies/backups                        # see backups
+journalctl -u scoopies-backup.service -f         # watch a run
+```
+
+Restore (stop app, swap the file in, restart):
+```bash
+cd ~/scoopies
+sudo docker compose stop scoopies
+cp backups/scoopies-YYYYMMDD-HHMM.sqlite data/scoopies.sqlite
+sudo docker compose up -d scoopies
+```
+
+> These backups live on the same server. To survive losing the VM, copy them
+> off-box too — e.g. a nightly `rsync`/`scp` to another machine, or upload to
+> Oracle Object Storage. Ask and I'll add an off-box copy step.
+
 ## Notes
 
 - The script follows whatever branch is checked out. To pin a specific branch,

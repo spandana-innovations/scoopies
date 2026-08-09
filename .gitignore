@@ -24,3 +24,6 @@ logs/
 *.swp
 .idea/
 .vscode/
+
+# Local DB backups
+/backups/

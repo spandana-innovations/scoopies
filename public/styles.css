@@ -538,3 +538,8 @@ body > .foot { margin-top: auto; }
 .captcha-img svg { display: block; border-radius: 10px; }
 .captcha-refresh { font-size: 1.2rem; text-decoration: none; color: var(--pink-deep); line-height: 1; }
 .captcha-refresh:hover { text-decoration: none; color: var(--pink-deeper); }
+
+/* ─── Security warning bar (admins only) ─────────────────────────────── */
+.secbar { background: #fdeaee; color: #a52439; border-bottom: 1.5px solid #f4c4cd;
+  padding: .5rem 2rem; font-size: .85rem; font-weight: 600; }
+.secbar strong { font-weight: 800; }

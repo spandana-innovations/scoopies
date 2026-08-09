@@ -14,6 +14,7 @@ services:
       - ./data:/app/data
       - ./auth_state:/app/auth_state
       - ./uploads:/app/uploads
+      - ./backups:/app/backups
     # The QR code for linking WhatsApp is printed to the logs on first run:
     #   docker compose logs -f scoopies
 

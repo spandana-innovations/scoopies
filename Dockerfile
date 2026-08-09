@@ -27,9 +27,9 @@ COPY --from=build /app/dist ./dist
 COPY --from=build /app/package.json ./package.json
 COPY public ./public
 
-# Runtime data (SQLite + WhatsApp auth + uploads) lives in mounted volumes.
-RUN mkdir -p /app/data /app/auth_state /app/uploads
-VOLUME ["/app/data", "/app/auth_state", "/app/uploads"]
+# Runtime data (SQLite + WhatsApp auth + uploads + backups) lives in mounted volumes.
+RUN mkdir -p /app/data /app/auth_state /app/uploads /app/backups
+VOLUME ["/app/data", "/app/auth_state", "/app/uploads", "/app/backups"]
 
 EXPOSE 8080
 CMD ["node", "dist/index.js"]

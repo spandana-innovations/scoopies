@@ -17,6 +17,14 @@ async function main(): Promise<void> {
     logger.error({ err }, "Catalogue backfill failed");
   }
 
+  // 1b. Security self-check — warn loudly if secrets are left at defaults.
+  try {
+    const { computeSecurityWarnings } = await import("./security");
+    for (const w of computeSecurityWarnings()) logger.warn(`SECURITY: ${w}`);
+  } catch (err) {
+    logger.error({ err }, "Security self-check failed");
+  }
+
   // 2. Start the staff dashboard (works even before WhatsApp is linked).
   startServer();
 

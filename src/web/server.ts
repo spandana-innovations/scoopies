@@ -17,6 +17,7 @@ import {
 import * as settings from "../services/settings";
 import { getMessenger } from "../whatsapp/registry";
 import { verifyWebhookSignature, extractPaidOrder } from "../payments/razorpay";
+import { securityWarnings } from "../security";
 import { getOrder } from "../db/orders";
 import { markPaid } from "../services/orderService";
 import { authRouter } from "./auth";
@@ -64,6 +65,7 @@ export function createServer(): express.Express {
   // We sit behind Caddy (TLS terminator) — trust its X-Forwarded-* headers so
   // req.ip and secure cookies work correctly.
   app.set("trust proxy", 1);
+  app.disable("x-powered-by"); // don't advertise the stack
 
   app.set("view engine", "ejs");
   app.set("views", path.join(__dirname, "views"));
@@ -164,6 +166,7 @@ export function createServer(): express.Express {
     res.locals.statusLabel = (s: string) =>
       (STATUS_LABELS as Record<string, string>)[s] ?? s;
     res.locals.path = req.path;
+    res.locals.securityWarnings = req.session.role === "admin" ? securityWarnings() : [];
     next();
   });
 
