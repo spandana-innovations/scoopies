@@ -18,13 +18,54 @@
 
     <% } else if (qrDataUrl) { %>
       <div class="wa-big wa-wait">📲 Scan to connect</div>
-      <img class="wa-qr" src="<%= qrDataUrl %>" alt="WhatsApp QR code" />
+      <div class="qr-wrap">
+        <img id="waqr" class="wa-qr" src="<%= qrDataUrl %>" alt="WhatsApp QR code" />
+        <div class="qr-timer" title="Time left to scan this code">
+          <svg viewBox="0 0 44 44" class="qr-ring" aria-hidden="true">
+            <circle class="qr-ring-bg" cx="22" cy="22" r="19"></circle>
+            <circle id="qrArc" class="qr-ring-arc" cx="22" cy="22" r="19"></circle>
+          </svg>
+          <span id="qrSecs" class="qr-secs">–</span>
+        </div>
+      </div>
       <ol class="wa-steps">
         <li>Open <strong>WhatsApp</strong> on the shop phone</li>
         <li>Tap <strong>⋮ / Settings → Linked Devices</strong></li>
         <li>Tap <strong>Link a device</strong> and scan this code</li>
       </ol>
-      <p class="muted">Keep this page open — it'll turn green as soon as you scan. 🍦</p>
+      <p class="muted">Keep this page open — a fresh code appears when the timer runs out, and it turns green the moment you scan. 🍦</p>
+
+      <script>
+        (function () {
+          var LIFE = <%= lifeSeconds %>;
+          var R = 19, C = 2 * Math.PI * R;
+          var arc = document.getElementById('qrArc');
+          var secs = document.getElementById('qrSecs');
+          var img = document.getElementById('waqr');
+          arc.style.strokeDasharray = C.toFixed(1);
+          var curQr = <%- JSON.stringify(qrDataUrl) %>;
+          var qrStart = Date.now() - (<%= qrAgeMs %> || 0);
+
+          function draw() {
+            var left = LIFE - (Date.now() - qrStart) / 1000;
+            if (left < 0) left = 0;
+            var frac = left / LIFE;
+            arc.style.strokeDashoffset = (C * (1 - frac)).toFixed(1);
+            arc.style.stroke = 'hsl(' + Math.round(120 * frac) + ',72%,45%)';
+            secs.textContent = Math.ceil(left);
+          }
+          async function poll() {
+            try {
+              var r = await fetch('/whatsapp/status.json', { cache: 'no-store' }).then(function (x) { return x.json(); });
+              if (r.ready) { location.reload(); return; }
+              if (r.qr && r.qr !== curQr) { img.src = r.qr; curQr = r.qr; qrStart = Date.now() - (r.ageMs || 0); }
+            } catch (e) { /* keep showing the current code */ }
+          }
+          setInterval(draw, 200);
+          setInterval(poll, 2000);
+          draw();
+        })();
+      </script>
 
     <% } else { %>
       <div class="wa-big wa-off">🔴 Not connected</div>
@@ -39,10 +80,8 @@
         <input type="hidden" name="_csrf" value="<%= csrfToken %>" />
         <button class="btn btn-primary">🔗 Connect WhatsApp</button>
       </form>
+      <script>setTimeout(function () { location.reload(); }, 3000);</script>
     <% } %>
   </section>
 </main>
-<% if (!ready) { %>
-<script>setTimeout(function(){ location.reload(); }, 6000);</script>
-<% } %>
 <%- include('partials/foot') %>

@@ -21,7 +21,42 @@ whatsappRouter.get("/whatsapp", async (req, res) => {
   }
   const flash = req.session.flash;
   req.session.flash = undefined;
-  res.render("whatsapp", { title: "WhatsApp", status, ready, qrDataUrl, flash });
+  res.render("whatsapp", {
+    title: "WhatsApp",
+    status,
+    ready,
+    qrDataUrl,
+    qrAgeMs: status.qrAt ? Date.now() - status.qrAt : 0,
+    lifeSeconds: QR_LIFE_SECONDS,
+    flash,
+  });
+});
+
+// The QR display window (seconds) used for the on-screen countdown. WhatsApp
+// rotates the code roughly this often; when it does, a fresh one is served.
+const QR_LIFE_SECONDS = 20;
+
+// Lightweight JSON the connect page polls so the QR + countdown update smoothly
+// without a full-page reload (which made the QR flash away every few seconds).
+whatsappRouter.get("/whatsapp/status.json", async (_req, res) => {
+  const status = getWaStatus();
+  const ready = getMessenger().isReady();
+  let qr: string | null = null;
+  if (status.qr && !ready) {
+    try {
+      qr = await QRCode.toDataURL(status.qr, { width: 320, margin: 2 });
+    } catch {
+      /* ignore */
+    }
+  }
+  res.set("Cache-Control", "no-store");
+  res.json({
+    ready,
+    state: status.state,
+    qr,
+    ageMs: status.qrAt ? Date.now() - status.qrAt : 0,
+    lifeSeconds: QR_LIFE_SECONDS,
+  });
 });
 
 whatsappRouter.post("/whatsapp/relink", async (req, res) => {

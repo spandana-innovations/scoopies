@@ -16,6 +16,14 @@
       <label>Password
         <input type="password" name="password" autocomplete="current-password" required />
       </label>
+      <label>Security code
+        <div class="captcha-row">
+          <span class="captcha-img"><%- captchaSvg %></span>
+          <a class="captcha-refresh" href="/admin" title="Get a new code" aria-label="New code">↻</a>
+        </div>
+        <input type="text" name="captcha" autocomplete="off" autocapitalize="characters"
+               placeholder="Type the code above" required />
+      </label>
       <button type="submit" class="btn btn-primary btn-block">Sign in 🍦</button>
     </form>
   </main>

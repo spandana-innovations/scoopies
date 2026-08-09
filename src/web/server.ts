@@ -61,8 +61,38 @@ export function createServer(): express.Express {
 
   const app = express();
 
+  // We sit behind Caddy (TLS terminator) — trust its X-Forwarded-* headers so
+  // req.ip and secure cookies work correctly.
+  app.set("trust proxy", 1);
+
   app.set("view engine", "ejs");
   app.set("views", path.join(__dirname, "views"));
+
+  // Security headers on every response.
+  app.use((_req, res, next) => {
+    res.setHeader("X-Content-Type-Options", "nosniff");
+    res.setHeader("X-Frame-Options", "SAMEORIGIN");
+    res.setHeader("Referrer-Policy", "same-origin");
+    res.setHeader("Permissions-Policy", "geolocation=(), microphone=(), camera=()");
+    res.setHeader(
+      "Content-Security-Policy",
+      [
+        "default-src 'self'",
+        "img-src 'self' data: https:",
+        "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com",
+        "font-src https://fonts.gstatic.com data:",
+        "script-src 'self' 'unsafe-inline'",
+        "connect-src 'self'",
+        "form-action 'self'",
+        "base-uri 'self'",
+        "frame-ancestors 'self'",
+      ].join("; ")
+    );
+    if (config.env === "production") {
+      res.setHeader("Strict-Transport-Security", "max-age=15552000; includeSubDomains");
+    }
+    next();
+  });
 
   app.use(express.urlencoded({ extended: true }));
   app.use(express.static(path.join(__dirname, "..", "..", "public")));
@@ -113,6 +143,7 @@ export function createServer(): express.Express {
       cookie: {
         httpOnly: true,
         sameSite: "lax",
+        secure: config.env === "production", // HTTPS-only cookie behind Caddy
         maxAge: 1000 * 60 * 60 * 12, // 12h
       },
     })

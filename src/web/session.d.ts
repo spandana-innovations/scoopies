@@ -6,6 +6,7 @@ declare module "express-session" {
     username?: string;
     role?: "admin" | "staff";
     csrf?: string;
+    captcha?: string;
     flash?: { type: "success" | "error"; message: string };
     deliveryQuotes?: { id: number; quotes: import("../delivery/service").DeliveryQuote[] };
   }

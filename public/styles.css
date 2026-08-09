@@ -522,3 +522,19 @@ body > .foot { margin-top: auto; }
 .settings-form > button { justify-self: start; }
 .prov-card { border: 1.5px solid var(--line); border-radius: var(--radius-sm); padding: 1rem;
   display: flex; flex-direction: column; gap: .55rem; background: var(--cream); }
+
+/* ─── WhatsApp QR countdown ring ─────────────────────────────────────── */
+.qr-wrap { position: relative; display: inline-block; }
+.qr-timer { position: absolute; top: -10px; right: -10px; width: 44px; height: 44px;
+  display: inline-flex; align-items: center; justify-content: center; }
+.qr-ring { position: absolute; inset: 0; transform: rotate(-90deg); }
+.qr-ring-bg { fill: #fff; stroke: var(--line-strong); stroke-width: 4; }
+.qr-ring-arc { fill: none; stroke: #2ec77a; stroke-width: 4; stroke-linecap: round;
+  transition: stroke-dashoffset .2s linear, stroke .2s linear; }
+.qr-secs { position: relative; font-family: var(--font-head); font-weight: 700; font-size: .85rem; color: var(--ink); }
+
+/* ─── Login captcha ──────────────────────────────────────────────────── */
+.captcha-row { display: flex; align-items: center; gap: .6rem; margin: .2rem 0 .4rem; }
+.captcha-img svg { display: block; border-radius: 10px; }
+.captcha-refresh { font-size: 1.2rem; text-decoration: none; color: var(--pink-deep); line-height: 1; }
+.captcha-refresh:hover { text-decoration: none; color: var(--pink-deeper); }

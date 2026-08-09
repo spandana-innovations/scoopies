@@ -158,7 +158,7 @@ export async function startBaileys(): Promise<Messenger> {
       const { connection, lastDisconnect, qr } = update;
 
       if (qr) {
-        setWaStatus({ state: "qr", qr, loggedOut: false });
+        setWaStatus({ state: "qr", qr, qrAt: Date.now(), loggedOut: false });
         logger.info("New WhatsApp QR available — open the dashboard → WhatsApp to scan.");
         qrcodeTerminal.generate(qr, { small: true });
       }
