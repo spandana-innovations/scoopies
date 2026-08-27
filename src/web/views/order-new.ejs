@@ -1,0 +1,39 @@
+<%- include('partials/head') %>
+<%- include('partials/nav') %>
+<main class="container narrow">
+  <%- include('partials/orders-tabs') %>
+  <div class="eyebrow">Manual entry</div>
+  <h1>New order</h1>
+  <p class="sub">Key in a walk-in or phone order. The customer gets a payment prompt on WhatsApp.</p>
+  <%- include('partials/flash') %>
+
+  <form method="post" action="/orders/new" class="panel stack">
+    <input type="hidden" name="_csrf" value="<%= csrfToken %>" />
+
+    <label>Customer phone (with country code)
+      <input type="text" name="customer_wa_id" value="<%= customer ? customer.wa_id : prefill %>" placeholder="9198…" required />
+    </label>
+    <label>Name
+      <input type="text" name="customer_name" value="<%= customer && customer.name ? customer.name : '' %>" placeholder="Customer name" />
+    </label>
+    <label>Email <span class="muted">(optional)</span>
+      <input type="email" name="customer_email" value="<%= customer && customer.email ? customer.email : '' %>" placeholder="name@email.com" />
+    </label>
+
+    <label>Items
+      <textarea name="items" rows="5" placeholder="One per line, e.g.&#10;2 x Vanilla&#10;item 12 x 3&#10;1 Choco Chip"></textarea>
+      <small class="muted">Use flavour names or item numbers. Quantities like “2 x”, “x2”, or “item 34 x 5”.</small>
+    </label>
+
+    <div class="radio-row">
+      <label class="inline"><input type="radio" name="fulfilment_type" value="pickup" checked /> 🏪 Pickup</label>
+      <label class="inline"><input type="radio" name="fulfilment_type" value="delivery" /> 🛵 Delivery</label>
+    </div>
+    <label>Delivery address <span class="muted">(if delivering)</span>
+      <textarea name="delivery_address" rows="2" placeholder="Flat / street / landmark"><%= customer && customer.address ? customer.address : '' %></textarea>
+    </label>
+
+    <button class="btn btn-primary">Create order</button>
+  </form>
+</main>
+<%- include('partials/foot') %>

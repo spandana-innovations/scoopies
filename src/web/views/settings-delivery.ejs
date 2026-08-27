@@ -1,0 +1,39 @@
+<%- include('partials/head') %>
+<%- include('partials/nav') %>
+<main class="container">
+  <%- include('partials/settings-nav') %>
+  <%- include('partials/flash') %>
+
+  <section class="panel">
+    <h2>🛵 Delivery apps</h2>
+    <p class="muted">Enable one or more delivery partners to compare live prices per order, or just use your own staff. Cheapest quote wins.</p>
+
+    <form method="post" action="/settings/delivery" class="settings-form">
+      <input type="hidden" name="_csrf" value="<%= csrfToken %>" />
+
+      <div class="prov-card">
+        <label class="inline"><input type="checkbox" name="own_enabled" <%= cfg.ownEnabled ? 'checked' : '' %> /> <strong>Own delivery staff</strong></label>
+        <label>Flat delivery fee (<%= currency %>)
+          <input name="own_fee" type="number" min="0" step="1" value="<%= (cfg.ownFeePaise/100) %>" class="w-sm" />
+        </label>
+      </div>
+
+      <% cfg.providers.forEach(function(p) { %>
+        <div class="prov-card">
+          <label class="inline"><input type="checkbox" name="<%= p.id %>_enabled" <%= p.enabled ? 'checked' : '' %> /> <strong><%= p.label %></strong></label>
+          <span class="muted"><%= p.docs %></span>
+          <label>API key <span class="muted"><%= p.key ? '(set — leave blank to keep)' : '(not set)' %></span>
+            <input type="password" name="<%= p.id %>_key" value="" placeholder="<%= p.key ? '••••••••' : 'paste API key' %>" autocomplete="new-password" />
+          </label>
+          <label>Quote endpoint URL
+            <input name="<%= p.id %>_url" value="<%= p.url %>" placeholder="<%= p.defaultUrl || 'https://api.provider.com/quote' %>" />
+          </label>
+        </div>
+      <% }) %>
+
+      <button class="btn btn-primary">Save delivery settings</button>
+    </form>
+    <p class="hint">Tip: capture the customer's location pin at checkout so partners can price the delivery accurately.</p>
+  </section>
+</main>
+<%- include('partials/foot') %>

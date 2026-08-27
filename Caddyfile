@@ -1,0 +1,19 @@
+# Caddy reverse proxy for Scoopie's.
+#
+# Serves your domain over HTTPS (automatic, free Let's Encrypt certificates,
+# auto-renewed) and forwards traffic to the app container on port 8080.
+#
+# The domain and contact email come from the .env file (DOMAIN, ACME_EMAIL),
+# so nothing is hardcoded here. Caddy also redirects http:// to https://
+# automatically.
+
+{
+	# Contact email Let's Encrypt uses for expiry notices (optional but nice).
+	email {$ACME_EMAIL}
+}
+
+# Serve both the apex domain and its www subdomain.
+{$DOMAIN}, www.{$DOMAIN} {
+	encode gzip
+	reverse_proxy scoopies:8080
+}

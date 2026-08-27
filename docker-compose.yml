@@ -1,0 +1,43 @@
+services:
+  scoopies:
+    build: .
+    container_name: scoopies
+    restart: unless-stopped
+    env_file: .env
+    # App listens on 8080 inside the Docker network. Caddy (below) is the only
+    # thing exposed to the internet, so we bind 8080 to localhost only — you can
+    # still reach it directly on the box for debugging, but not from outside.
+    ports:
+      - "127.0.0.1:8080:8080"
+    volumes:
+      # Persist the database, WhatsApp session and uploaded images across restarts / rebuilds.
+      - ./data:/app/data
+      - ./auth_state:/app/auth_state
+      - ./uploads:/app/uploads
+      - ./backups:/app/backups
+    # The QR code for linking WhatsApp is printed to the logs on first run:
+    #   docker compose logs -f scoopies
+
+  # Reverse proxy: terminates HTTPS for your domain and forwards to the app.
+  # Automatic Let's Encrypt certificates, renewed for you. Needs the DOMAIN
+  # (and optional ACME_EMAIL) variables set in .env.
+  caddy:
+    image: caddy:2-alpine
+    container_name: scoopies-caddy
+    restart: unless-stopped
+    depends_on:
+      - scoopies
+    env_file: .env
+    ports:
+      - "80:80"
+      - "443:443"
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      # Persist issued certificates so they survive restarts (avoids re-issuing
+      # and hitting Let's Encrypt rate limits).
+      - caddy_data:/data
+      - caddy_config:/config
+
+volumes:
+  caddy_data:
+  caddy_config:

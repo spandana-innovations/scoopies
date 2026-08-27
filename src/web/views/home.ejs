@@ -1,0 +1,19 @@
+<%- include('partials/head') %>
+<main class="landing">
+  <div class="landing-card">
+    <img class="landing-logo" src="/brand/logo.png" alt="<%= shopName %>" />
+    <p class="landing-tag">The Ideal Ice Cream for All Occasions 🍦</p>
+
+    <% if (whatsappNumber) { %>
+      <a class="landing-cta" href="https://wa.me/<%= whatsappNumber %>?text=<%= encodeURIComponent('Hi! I’d like to place an order 🍦') %>" target="_blank" rel="noopener">
+        <svg viewBox="0 0 24 24" width="24" height="24" fill="currentColor" aria-hidden="true"><path d="M17.5 14.4c-.3-.15-1.7-.84-2-.94-.26-.1-.46-.15-.65.15-.2.3-.75.94-.92 1.13-.17.2-.34.22-.63.08-.3-.15-1.25-.46-2.38-1.47-.88-.78-1.47-1.75-1.64-2.05-.17-.3-.02-.46.13-.6.13-.13.3-.34.44-.5.15-.18.2-.3.3-.5.1-.2.05-.37-.02-.52-.08-.15-.65-1.57-.9-2.15-.24-.56-.48-.48-.65-.5h-.56c-.2 0-.5.07-.77.37-.26.3-1 1-1 2.42s1.03 2.8 1.17 3c.15.2 2.03 3.1 4.9 4.35.69.3 1.22.47 1.64.6.69.22 1.32.19 1.82.12.55-.08 1.7-.7 1.94-1.36.24-.67.24-1.24.17-1.36-.07-.12-.26-.2-.56-.34zM12 2a10 10 0 0 0-8.6 15.06L2 22l5.06-1.33A10 10 0 1 0 12 2z"/></svg>
+        Order on WhatsApp
+      </a>
+      <p class="landing-num">or message us at +<%= whatsappNumber %></p>
+    <% } else { %>
+      <p class="landing-tag">Message us on WhatsApp to place your order.</p>
+    <% } %>
+  </div>
+  <a class="landing-staff" href="/admin">Staff login →</a>
+</main>
+<%- include('partials/foot') %>

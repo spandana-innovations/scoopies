@@ -1,0 +1,10 @@
+[Unit]
+Description=Run Scoopie's database backup daily
+
+[Timer]
+OnCalendar=*-*-* 02:30:00
+Persistent=true
+Unit=scoopies-backup.service
+
+[Install]
+WantedBy=timers.target

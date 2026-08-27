@@ -1,0 +1,312 @@
+import { getDb } from "./index";
+import {
+  ORDER_STATUS,
+  type FulfilmentType,
+  type Order,
+  type OrderItem,
+  type OrderStatus,
+  type OrderWithItems,
+} from "../domain/types";
+
+interface NewOrderItem {
+  product_id: number | null;
+  product_name: string;
+  unit_price_paise: number;
+  quantity: number;
+}
+
+export function createOrder(input: {
+  customer_wa_id: string;
+  customer_name?: string | null;
+  customer_email?: string | null;
+  contact_phone?: string | null;
+  items: NewOrderItem[];
+  note?: string | null;
+  fulfilment_type?: FulfilmentType | null;
+  delivery_address?: string | null;
+  latitude?: number | null;
+  longitude?: number | null;
+  payment_method?: string | null;
+}): OrderWithItems {
+  const db = getDb();
+
+  const insertOrder = db.prepare(
+    `INSERT INTO orders
+       (customer_wa_id, customer_name, customer_email, contact_phone, status, total_paise, note,
+        fulfilment_type, delivery_address, latitude, longitude, payment_method)
+     VALUES
+       (@customer_wa_id, @customer_name, @customer_email, @contact_phone, @status, 0, @note,
+        @fulfilment_type, @delivery_address, @latitude, @longitude, @payment_method)`
+  );
+  const insertItem = db.prepare(
+    `INSERT INTO order_items
+       (order_id, product_id, product_name, unit_price_paise, quantity, line_total_paise)
+     VALUES (@order_id, @product_id, @product_name, @unit_price_paise, @quantity, @line_total_paise)`
+  );
+
+  const tx = db.transaction(() => {
+    const info = insertOrder.run({
+      customer_wa_id: input.customer_wa_id,
+      customer_name: input.customer_name ?? null,
+      customer_email: input.customer_email ?? null,
+      contact_phone: input.contact_phone ?? null,
+      status: ORDER_STATUS.PENDING_PAYMENT,
+      note: input.note ?? null,
+      fulfilment_type: input.fulfilment_type ?? null,
+      delivery_address: input.delivery_address ?? null,
+      latitude: input.latitude ?? null,
+      longitude: input.longitude ?? null,
+      payment_method: input.payment_method ?? null,
+    });
+    const orderId = Number(info.lastInsertRowid);
+
+    let total = 0;
+    for (const item of input.items) {
+      const lineTotal = item.unit_price_paise * item.quantity;
+      total += lineTotal;
+      insertItem.run({
+        order_id: orderId,
+        product_id: item.product_id,
+        product_name: item.product_name,
+        unit_price_paise: item.unit_price_paise,
+        quantity: item.quantity,
+        line_total_paise: lineTotal,
+      });
+    }
+
+    db.prepare(
+      "UPDATE orders SET total_paise = ?, updated_at = datetime('now') WHERE id = ?"
+    ).run(total, orderId);
+
+    return orderId;
+  });
+
+  const orderId = tx();
+  return getOrderWithItems(orderId)!;
+}
+
+/** Save the Razorpay payment-link URL for an order. */
+export function setPaymentLink(id: number, url: string): void {
+  getDb()
+    .prepare("UPDATE orders SET payment_link_url = ?, updated_at = datetime('now') WHERE id = ?")
+    .run(url, id);
+}
+
+/** Record how an order was paid (method, gateway ref, invoice number). */
+/**
+ * Stamps stock_committed_at the first time an order's stock is deducted.
+ * Idempotent: only sets it when still null, so callers can't double-deduct.
+ * Returns true if this call did the stamping (i.e. the caller should deduct).
+ */
+export function markStockCommitted(id: number): boolean {
+  const info = getDb()
+    .prepare(
+      `UPDATE orders SET stock_committed_at = datetime('now'), updated_at = datetime('now')
+       WHERE id = ? AND stock_committed_at IS NULL`
+    )
+    .run(id);
+  return info.changes > 0;
+}
+
+export function recordPayment(
+  id: number,
+  opts: { method?: string | null; ref?: string | null; invoiceNo?: string | null }
+): void {
+  getDb()
+    .prepare(
+      `UPDATE orders SET
+         payment_method = COALESCE(@method, payment_method),
+         payment_ref = COALESCE(@ref, payment_ref),
+         invoice_no = COALESCE(@invoiceNo, invoice_no),
+         updated_at = datetime('now')
+       WHERE id = @id`
+    )
+    .run({ id, method: opts.method ?? null, ref: opts.ref ?? null, invoiceNo: opts.invoiceNo ?? null });
+}
+
+/** Store the chosen delivery provider, fee and tracking link for an order. */
+export function setDelivery(
+  id: number,
+  opts: { provider?: string | null; feePaise?: number | null; trackingUrl?: string | null }
+): void {
+  getDb()
+    .prepare(
+      `UPDATE orders SET
+         delivery_provider = COALESCE(@provider, delivery_provider),
+         delivery_fee_paise = COALESCE(@fee, delivery_fee_paise),
+         delivery_tracking_url = COALESCE(@url, delivery_tracking_url),
+         updated_at = datetime('now')
+       WHERE id = @id`
+    )
+    .run({
+      id,
+      provider: opts.provider ?? null,
+      fee: opts.feePaise ?? null,
+      url: opts.trackingUrl ?? null,
+    });
+}
+
+/** Find an order by its Razorpay reference id (ORDER<id>). */
+export function findByReference(reference: string): Order | undefined {
+  const m = /^ORDER(\d+)$/.exec(reference);
+  if (!m) return undefined;
+  return getOrder(parseInt(m[1], 10));
+}
+
+export function getOrder(id: number): Order | undefined {
+  return getDb().prepare("SELECT * FROM orders WHERE id = ?").get(id) as
+    | Order
+    | undefined;
+}
+
+export function getOrderItems(orderId: number): OrderItem[] {
+  return getDb()
+    .prepare("SELECT * FROM order_items WHERE order_id = ? ORDER BY id")
+    .all(orderId) as OrderItem[];
+}
+
+export function getOrderWithItems(id: number): OrderWithItems | undefined {
+  const order = getDb()
+    .prepare(
+      `SELECT o.*, ds.name AS delivery_staff_name
+       FROM orders o
+       LEFT JOIN delivery_staff ds ON ds.id = o.delivery_staff_id
+       WHERE o.id = ?`
+    )
+    .get(id) as (Order & { delivery_staff_name: string | null }) | undefined;
+  if (!order) return undefined;
+  return { ...order, items: getOrderItems(id) };
+}
+
+export function listOrders(filter?: {
+  status?: OrderStatus | OrderStatus[];
+  paymentMethod?: string;
+  limit?: number;
+}): OrderWithItems[] {
+  const db = getDb();
+  const clauses: string[] = [];
+  const params: unknown[] = [];
+
+  if (filter?.status) {
+    const statuses = Array.isArray(filter.status) ? filter.status : [filter.status];
+    clauses.push(`o.status IN (${statuses.map(() => "?").join(",")})`);
+    params.push(...statuses);
+  }
+
+  if (filter?.paymentMethod) {
+    clauses.push("o.payment_method = ?");
+    params.push(filter.paymentMethod);
+  }
+
+  const where = clauses.length ? `WHERE ${clauses.join(" AND ")}` : "";
+  const limit = filter?.limit ? `LIMIT ${filter.limit}` : "";
+
+  const orders = db
+    .prepare(
+      `SELECT o.*, ds.name AS delivery_staff_name
+       FROM orders o
+       LEFT JOIN delivery_staff ds ON ds.id = o.delivery_staff_id
+       ${where}
+       ORDER BY o.created_at DESC
+       ${limit}`
+    )
+    .all(...params) as (Order & { delivery_staff_name: string | null })[];
+
+  return orders.map((o) => ({ ...o, items: getOrderItems(o.id) }));
+}
+
+export function updateOrderStatus(
+  id: number,
+  status: OrderStatus,
+  extra?: { paid?: boolean; completed?: boolean }
+): void {
+  const db = getDb();
+  db.prepare(
+    `UPDATE orders SET
+       status = @status,
+       paid_at = CASE WHEN @setPaid = 1 THEN datetime('now') ELSE paid_at END,
+       completed_at = CASE WHEN @setCompleted = 1 THEN datetime('now') ELSE completed_at END,
+       updated_at = datetime('now')
+     WHERE id = @id`
+  ).run({
+    id,
+    status,
+    setPaid: extra?.paid ? 1 : 0,
+    setCompleted: extra?.completed ? 1 : 0,
+  });
+}
+
+export function setFulfilment(
+  id: number,
+  fulfilment: FulfilmentType,
+  opts?: { deliveryAddress?: string | null; deliveryStaffId?: number | null }
+): void {
+  getDb()
+    .prepare(
+      `UPDATE orders SET
+         fulfilment_type = @fulfilment,
+         delivery_address = @deliveryAddress,
+         delivery_staff_id = @deliveryStaffId,
+         updated_at = datetime('now')
+       WHERE id = @id`
+    )
+    .run({
+      id,
+      fulfilment,
+      deliveryAddress: opts?.deliveryAddress ?? null,
+      deliveryStaffId: opts?.deliveryStaffId ?? null,
+    });
+}
+
+export function assignDeliveryStaff(id: number, staffId: number | null): void {
+  getDb()
+    .prepare(
+      "UPDATE orders SET delivery_staff_id = ?, updated_at = datetime('now') WHERE id = ?"
+    )
+    .run(staffId, id);
+}
+
+/** Simple dashboard counters. */
+export function orderCounts(): Record<string, number> {
+  const rows = getDb()
+    .prepare("SELECT status, COUNT(*) AS n FROM orders GROUP BY status")
+    .all() as { status: string; n: number }[];
+  const counts: Record<string, number> = {};
+  for (const r of rows) counts[r.status] = r.n;
+  return counts;
+}
+
+/** Search / filter orders for the archive page. */
+export function searchOrders(opts: {
+  q?: string;
+  status?: OrderStatus;
+  limit?: number;
+}): OrderWithItems[] {
+  const db = getDb();
+  const clauses: string[] = [];
+  const params: unknown[] = [];
+  if (opts.status) {
+    clauses.push("o.status = ?");
+    params.push(opts.status);
+  }
+  const q = (opts.q ?? "").trim();
+  if (q) {
+    if (/^\d+$/.test(q)) {
+      clauses.push("(o.id = ? OR o.customer_wa_id LIKE ? OR o.customer_name LIKE ?)");
+      params.push(Number(q), `%${q}%`, `%${q}%`);
+    } else {
+      clauses.push("(o.customer_name LIKE ? OR o.customer_email LIKE ?)");
+      params.push(`%${q}%`, `%${q}%`);
+    }
+  }
+  const where = clauses.length ? `WHERE ${clauses.join(" AND ")}` : "";
+  const limit = opts.limit ?? 200;
+  const orders = db
+    .prepare(
+      `SELECT o.*, ds.name AS delivery_staff_name
+       FROM orders o LEFT JOIN delivery_staff ds ON ds.id = o.delivery_staff_id
+       ${where} ORDER BY o.created_at DESC LIMIT ${limit}`
+    )
+    .all(...params) as (Order & { delivery_staff_name: string | null })[];
+  return orders.map((o) => ({ ...o, items: getOrderItems(o.id) }));
+}

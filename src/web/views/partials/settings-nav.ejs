@@ -1,0 +1,11 @@
+<div class="eyebrow">Admin</div>
+<h1>Settings</h1>
+<p class="sub">Manage who can access the dashboard and how your shop is configured.</p>
+<nav class="subnav">
+  <a href="/settings/users" class="<%= path.startsWith('/settings/users') ? 'active' : '' %>">Users</a>
+  <a href="/settings/shop" class="<%= path.startsWith('/settings/shop') ? 'active' : '' %>">Shop settings</a>
+  <a href="/settings/payments" class="<%= path.startsWith('/settings/payments') ? 'active' : '' %>">Payments</a>
+  <a href="/settings/delivery" class="<%= path.startsWith('/settings/delivery') ? 'active' : '' %>">Delivery apps</a>
+  <a href="/settings/import" class="<%= path.startsWith('/settings/import') ? 'active' : '' %>">Import products</a>
+  <a href="/account" class="<%= path.startsWith('/account') ? 'active' : '' %>">My account</a>
+</nav>

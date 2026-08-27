@@ -1,0 +1,26 @@
+<%- include('partials/head') %>
+<%- include('partials/nav') %>
+<main class="container">
+  <div class="eyebrow">Your profile</div>
+  <h1>Account</h1>
+  <p class="sub">Update your own sign-in password.</p>
+  <%- include('partials/flash') %>
+
+  <section class="panel">
+    <h2>Change password</h2>
+    <form method="post" action="/account/password" class="settings-form">
+      <input type="hidden" name="_csrf" value="<%= csrfToken %>" />
+      <label>Current password
+        <input type="password" name="current" autocomplete="current-password" required />
+      </label>
+      <label>New password (min 8 characters)
+        <input type="password" name="next" autocomplete="new-password" minlength="8" required />
+      </label>
+      <label>Confirm new password
+        <input type="password" name="confirm" autocomplete="new-password" minlength="8" required />
+      </label>
+      <button class="btn btn-primary">Update password</button>
+    </form>
+  </section>
+</main>
+<%- include('partials/foot') %>

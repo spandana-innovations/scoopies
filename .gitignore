@@ -1,0 +1,29 @@
+# Dependencies
+node_modules/
+
+# Build output
+dist/
+
+# Environment / secrets
+.env
+.env.local
+
+# Runtime data (SQLite DB, WhatsApp auth/session, logs) — root dir only,
+# so source paths like src/data/ are still tracked.
+/data/
+*.sqlite
+*.sqlite-journal
+*.db
+auth_state/
+uploads/
+logs/
+*.log
+
+# OS / editor
+.DS_Store
+*.swp
+.idea/
+.vscode/
+
+# Local DB backups
+/backups/

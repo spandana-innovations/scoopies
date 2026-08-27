@@ -1,0 +1,70 @@
+<%- include('partials/head') %>
+<%- include('partials/nav') %>
+<main class="container">
+  <%- include('partials/orders-tabs') %>
+  <div class="page-head">
+    <div>
+      <div class="eyebrow">Live orders</div>
+      <h1>Order board</h1>
+      <p class="sub">Everything coming in from WhatsApp, in one scoop.</p>
+    </div>
+    <a class="btn btn-primary" href="/orders/new">＋ New order</a>
+  </div>
+
+  <div class="stats">
+    <div class="stat s-pink"><div class="n"><%= counts.pending_payment || 0 %></div><div class="l">Pending payment</div></div>
+    <div class="stat s-mint"><div class="n"><%= counts.paid || 0 %></div><div class="l">Paid</div></div>
+    <div class="stat s-lemon"><div class="n"><%= (counts.preparing||0)+(counts.ready_for_pickup||0)+(counts.out_for_delivery||0) %></div><div class="l">In progress</div></div>
+    <div class="stat s-sky"><div class="n"><%= counts.completed || 0 %></div><div class="l">Completed</div></div>
+  </div>
+
+  <div class="filterbar filterbar-lg">
+    <a class="chip <%= filter === 'active' ? 'chip-on' : '' %>" href="/orders?status=active">Active</a>
+    <a class="chip <%= filter === 'pending_payment' ? 'chip-on' : '' %>" href="/orders?status=pending_payment">Pending payment <%= counts.pending_payment ? '(' + counts.pending_payment + ')' : '' %></a>
+    <a class="chip <%= filter === 'paid' ? 'chip-on' : '' %>" href="/orders?status=paid">Paid <%= counts.paid ? '(' + counts.paid + ')' : '' %></a>
+    <a class="chip <%= filter === 'preparing' ? 'chip-on' : '' %>" href="/orders?status=preparing">Preparing</a>
+    <a class="chip <%= filter === 'completed' ? 'chip-on' : '' %>" href="/orders?status=completed">Completed</a>
+    <a class="chip <%= filter === 'all' ? 'chip-on' : '' %>" href="/orders?status=all">All</a>
+  </div>
+
+  <% if (orders.length === 0) { %>
+    <p class="empty">No orders here yet.</p>
+  <% } else { %>
+    <div class="order-grid">
+      <% orders.forEach(function(o) {
+           var nexts = (ALLOWED_TRANSITIONS[o.status] || []).filter(function(s){ return s !== ORDER_STATUS.CANCELLED; }); %>
+        <div class="order-card">
+          <a class="order-card-link" href="/orders/<%= o.id %>">
+            <div class="order-card-top">
+              <span class="order-id">#<%= o.id %></span>
+              <span class="badge status-<%= o.status %>"><%= statusLabel(o.status) %></span>
+            </div>
+            <div class="order-cust"><%= o.customer_name || o.customer_wa_id %></div>
+            <ul class="order-items">
+              <% o.items.slice(0, 4).forEach(function(it) { %>
+                <li><%= it.quantity %> × <%= it.product_name %></li>
+              <% }) %>
+              <% if (o.items.length > 4) { %><li>+<%= o.items.length - 4 %> more</li><% } %>
+            </ul>
+          </a>
+          <div class="order-card-bot">
+            <strong><%= formatMoney(o.total_paise) %></strong>
+            <% if (nexts.length) { %>
+              <form method="post" action="/orders/<%= o.id %>/status" class="quickstatus">
+                <input type="hidden" name="_csrf" value="<%= csrfToken %>" />
+                <input type="hidden" name="redirect" value="/orders?status=<%= filter %>" />
+                <select name="status" onchange="this.form.submit()" title="Change status">
+                  <option value="" disabled selected>Move to…</option>
+                  <% nexts.forEach(function(s){ %><option value="<%= s %>"><%= statusLabel(s) %></option><% }) %>
+                </select>
+              </form>
+            <% } else { %>
+              <span class="ago"><%= o.created_at %></span>
+            <% } %>
+          </div>
+        </div>
+      <% }) %>
+    </div>
+  <% } %>
+</main>
+<%- include('partials/foot') %>

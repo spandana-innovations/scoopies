@@ -1,0 +1,49 @@
+<%- include('partials/head') %>
+<%- include('partials/nav') %>
+<main class="container">
+  <%- include('partials/orders-tabs') %>
+  <div class="page-head">
+    <div>
+      <div class="eyebrow">History</div>
+      <h1>Order archive</h1>
+      <p class="sub">Every order, searchable by number, name or email.</p>
+    </div>
+    <a class="btn btn-primary" href="/orders/new">＋ New order</a>
+  </div>
+
+  <form method="get" action="/archive" class="toolbar">
+    <input type="search" name="q" value="<%= q %>" placeholder="Search #id, name or email…" />
+    <select name="status">
+      <option value="">All statuses</option>
+      <% Object.keys(ORDER_STATUS).forEach(function(k){ %>
+        <option value="<%= ORDER_STATUS[k] %>" <%= status === ORDER_STATUS[k] ? 'selected' : '' %>><%= statusLabel(ORDER_STATUS[k]) %></option>
+      <% }) %>
+    </select>
+    <button class="btn">Search</button>
+  </form>
+
+  <% if (orders.length === 0) { %>
+    <p class="empty">No orders found.</p>
+  <% } else { %>
+    <div class="table-wrap">
+      <table class="grid-table">
+        <thead>
+          <tr><th>#</th><th>Customer</th><th>Status</th><th class="r">Total</th><th>Fulfilment</th><th>Created</th></tr>
+        </thead>
+        <tbody>
+          <% orders.forEach(function(o){ %>
+            <tr class="clickable" onclick="location.href='/orders/<%= o.id %>'">
+              <td>#<%= o.id %></td>
+              <td><strong><%= o.customer_name || o.customer_wa_id %></strong></td>
+              <td><span class="badge status-<%= o.status %>"><%= statusLabel(o.status) %></span></td>
+              <td class="r"><%= formatMoney(o.total_paise) %></td>
+              <td class="muted"><%= o.fulfilment_type ? (o.fulfilment_type === 'delivery' ? '🛵 Delivery' : '🏪 Pickup') : '—' %></td>
+              <td class="muted"><%= o.created_at %></td>
+            </tr>
+          <% }) %>
+        </tbody>
+      </table>
+    </div>
+  <% } %>
+</main>
+<%- include('partials/foot') %>

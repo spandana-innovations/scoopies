@@ -1,0 +1,87 @@
+<%- include('partials/head') %>
+<%- include('partials/nav') %>
+<main class="container narrow">
+  <div class="eyebrow">Connection</div>
+  <h1>WhatsApp</h1>
+  <p class="sub">Connect the shop's WhatsApp number so customers can order.</p>
+  <%- include('partials/flash') %>
+
+  <section class="panel center">
+    <% if (ready) { %>
+      <div class="wa-big wa-ok">🟢 Connected</div>
+      <p class="muted">Your WhatsApp number is connected and taking orders. You're all set!</p>
+      <form method="post" action="/whatsapp/relink" style="margin-top:1rem;"
+            onsubmit="return confirm('This will disconnect the current number and let you connect a different one. Continue?');">
+        <input type="hidden" name="_csrf" value="<%= csrfToken %>" />
+        <button class="btn">🔁 Connect a different number</button>
+      </form>
+
+    <% } else if (qrDataUrl) { %>
+      <div class="wa-big wa-wait">📲 Scan to connect</div>
+      <div class="qr-wrap">
+        <img id="waqr" class="wa-qr" src="<%= qrDataUrl %>" alt="WhatsApp QR code" />
+        <div class="qr-timer" title="Time left to scan this code">
+          <svg viewBox="0 0 44 44" class="qr-ring" aria-hidden="true">
+            <circle class="qr-ring-bg" cx="22" cy="22" r="19"></circle>
+            <circle id="qrArc" class="qr-ring-arc" cx="22" cy="22" r="19"></circle>
+          </svg>
+          <span id="qrSecs" class="qr-secs">–</span>
+        </div>
+      </div>
+      <ol class="wa-steps">
+        <li>Open <strong>WhatsApp</strong> on the shop phone</li>
+        <li>Tap <strong>⋮ / Settings → Linked Devices</strong></li>
+        <li>Tap <strong>Link a device</strong> and scan this code</li>
+      </ol>
+      <p class="muted">Keep this page open — a fresh code appears when the timer runs out, and it turns green the moment you scan. 🍦</p>
+
+      <script>
+        (function () {
+          var LIFE = <%= lifeSeconds %>;
+          var R = 19, C = 2 * Math.PI * R;
+          var arc = document.getElementById('qrArc');
+          var secs = document.getElementById('qrSecs');
+          var img = document.getElementById('waqr');
+          arc.style.strokeDasharray = C.toFixed(1);
+          var curQr = <%- JSON.stringify(qrDataUrl) %>;
+          var qrStart = Date.now() - (<%= qrAgeMs %> || 0);
+
+          function draw() {
+            var left = LIFE - (Date.now() - qrStart) / 1000;
+            if (left < 0) left = 0;
+            var frac = left / LIFE;
+            arc.style.strokeDashoffset = (C * (1 - frac)).toFixed(1);
+            arc.style.stroke = 'hsl(' + Math.round(120 * frac) + ',72%,45%)';
+            secs.textContent = Math.ceil(left);
+          }
+          async function poll() {
+            try {
+              var r = await fetch('/whatsapp/status.json', { cache: 'no-store' }).then(function (x) { return x.json(); });
+              if (r.ready) { location.reload(); return; }
+              if (r.qr && r.qr !== curQr) { img.src = r.qr; curQr = r.qr; qrStart = Date.now() - (r.ageMs || 0); }
+            } catch (e) { /* keep showing the current code */ }
+          }
+          setInterval(draw, 200);
+          setInterval(poll, 2000);
+          draw();
+        })();
+      </script>
+
+    <% } else { %>
+      <div class="wa-big wa-off">🔴 Not connected</div>
+      <p class="muted">
+        <% if (status.state === 'starting') { %>
+          Getting your QR code ready…
+        <% } else { %>
+          Your WhatsApp isn't connected right now. Tap below to connect it.
+        <% } %>
+      </p>
+      <form method="post" action="/whatsapp/relink" style="margin-top:1rem;">
+        <input type="hidden" name="_csrf" value="<%= csrfToken %>" />
+        <button class="btn btn-primary">🔗 Connect WhatsApp</button>
+      </form>
+      <script>setTimeout(function () { location.reload(); }, 3000);</script>
+    <% } %>
+  </section>
+</main>
+<%- include('partials/foot') %>

@@ -1,0 +1,10 @@
+[Unit]
+Description=Scoopie's database backup (SQLite online backup, rotated)
+Requires=docker.service
+After=docker.service
+
+[Service]
+Type=oneshot
+User=ubuntu
+WorkingDirectory=/home/ubuntu/scoopies
+ExecStart=/usr/bin/docker compose exec -T scoopies node dist/scripts/backup.js

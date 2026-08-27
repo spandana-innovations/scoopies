@@ -1,0 +1,216 @@
+<%- include('partials/head') %>
+<%- include('partials/nav') %>
+<main class="container">
+  <a class="back" href="/orders">← All orders</a>
+  <%- include('partials/flash') %>
+
+  <div class="order-head">
+    <h1>Order #<%= order.id %></h1>
+    <span class="badge status-<%= order.status %>"><%= statusLabel(order.status) %></span>
+  </div>
+
+  <div class="detail-grid">
+    <section class="panel">
+      <h2>Items</h2>
+      <table class="lines">
+        <% order.items.forEach(function(it) { %>
+          <tr>
+            <td class="q"><%= it.quantity %>×</td>
+            <td><%= it.product_name %><% if (it.product_id == null) { %> <span class="warn-inline">unmatched</span><% } %></td>
+            <td class="r"><%= formatMoney(it.line_total_paise) %></td>
+          </tr>
+        <% }) %>
+        <tr class="total">
+          <td colspan="2">Total</td>
+          <td class="r"><%= formatMoney(order.total_paise) %></td>
+        </tr>
+      </table>
+      <% if (order.note) { %><p class="note">Note: <%= order.note %></p><% } %>
+    </section>
+
+    <section class="panel">
+      <h2>Customer</h2>
+      <div class="cust-head">
+        <% if (customer && customer.profile_pic_url) { %>
+          <img class="avatar" src="<%= customer.profile_pic_url %>" alt="" />
+        <% } else { %>
+          <div class="avatar avatar-fallback"><%= (order.customer_name || order.customer_wa_id || '?').trim().charAt(0).toUpperCase() %></div>
+        <% } %>
+        <div>
+          <strong><%= order.customer_name || '—' %></strong><br />
+          <span class="muted"><%= order.customer_wa_id %></span>
+          <% if (order.contact_phone) { %><br /><span class="muted">☎️ <%= order.contact_phone %> (contact)</span><% } %>
+          <% if (order.customer_email) { %><br /><span class="muted">📧 <%= order.customer_email %></span><% } %>
+        </div>
+      </div>
+      <div class="btn-row">
+        <a class="btn btn-sm" href="tel:+<%= order.customer_wa_id %>">📞 Call</a>
+        <a class="btn btn-sm" href="https://wa.me/<%= order.customer_wa_id %>" target="_blank" rel="noopener">💬 WhatsApp</a>
+        <a class="btn btn-sm" href="/chat/<%= order.customer_wa_id %>" target="_blank" rel="noopener">↗ Pop-out chat</a>
+        <a class="btn btn-sm" href="/customers/<%= order.customer_wa_id %>">👤 Profile</a>
+      </div>
+      <% if (order.fulfilment_type) { %>
+        <p><strong><%= order.fulfilment_type === 'delivery' ? '🛵 Delivery' : '🏪 Pickup' %></strong></p>
+      <% } %>
+      <% if (order.delivery_address) { %>
+        <% if (/^https?:\/\//.test(order.delivery_address)) { %>
+          <p>📍 <a href="<%= order.delivery_address %>" target="_blank" rel="noopener">Open delivery location in Maps</a></p>
+        <% } else { %>
+          <p>🏠 <%= order.delivery_address %></p>
+        <% } %>
+      <% } %>
+      <% if (order.latitude) { %>
+        <p>📍 <a href="https://maps.google.com/?q=<%= order.latitude %>,<%= order.longitude %>" target="_blank" rel="noopener">Open location in Maps</a></p>
+      <% } %>
+      <p class="muted">Created <%= order.created_at %></p>
+      <% if (order.paid_at) { %><p class="muted">Paid <%= order.paid_at %><% if (order.payment_method) { %> · <%= order.payment_method %><% } %><% if (order.payment_ref) { %> · <%= order.payment_ref %><% } %></p><% } %>
+      <% if (order.invoice_no) { %><p class="muted">🧾 Invoice <%= order.invoice_no %></p><% } %>
+      <% if (order.payment_link_url && !order.paid_at) { %><p class="muted">🔗 <a href="<%= order.payment_link_url %>" target="_blank" rel="noopener">Payment link</a></p><% } %>
+      <% if (order.completed_at) { %><p class="muted">Completed <%= order.completed_at %></p><% } %>
+    </section>
+  </div>
+
+  <div class="detail-grid">
+    <section class="panel" style="grid-column: 1 / -1;">
+      <div class="panel-head">
+        <h2>💬 WhatsApp conversation</h2>
+        <div class="btn-row">
+          <a class="btn btn-sm" href="/chat/<%= order.customer_wa_id %>" target="_blank" rel="noopener">↗ Pop out</a>
+          <a class="btn btn-sm" href="/chat/<%= order.customer_wa_id %>/export">⬇ Export</a>
+        </div>
+      </div>
+      <% if (!messages || messages.length === 0) { %>
+        <p class="muted">No messages logged with this customer yet. (New messages appear here once WhatsApp is connected.)</p>
+      <% } else { %>
+        <div class="chat">
+          <% messages.forEach(function(msg) { %>
+            <div class="bubble bubble-<%= msg.direction %>">
+              <div class="bubble-body"><%= msg.body %></div>
+              <div class="bubble-time"><%= msg.created_at %></div>
+            </div>
+          <% }) %>
+        </div>
+      <% } %>
+      <form method="post" action="/chat/<%= order.customer_wa_id %>/reply" class="reply-form">
+        <input type="hidden" name="_csrf" value="<%= csrfToken %>" />
+        <input type="hidden" name="redirect" value="/orders/<%= order.id %>" />
+        <input type="text" name="body" placeholder="Reply to the customer…" autocomplete="off" />
+        <button class="btn btn-primary">Send</button>
+      </form>
+    </section>
+  </div>
+
+  <div class="detail-grid">
+    <section class="panel">
+      <h2>Actions</h2>
+
+      <% if (order.status === ORDER_STATUS.PENDING_PAYMENT) { %>
+        <form method="post" action="/orders/<%= order.id %>/paid" class="stack">
+          <input type="hidden" name="_csrf" value="<%= csrfToken %>" />
+          <p class="muted">Confirm you've received payment of <%= formatMoney(order.total_paise) %>.</p>
+          <label class="inline">Paid by
+            <select name="method">
+              <option value="cash">💵 Cash</option>
+              <option value="card">💳 Card</option>
+              <option value="upi">📲 UPI</option>
+              <option value="online">🌐 Online link</option>
+            </select>
+          </label>
+          <button class="btn btn-primary">✅ Confirm payment</button>
+        </form>
+        <form method="post" action="/orders/<%= order.id %>/resend-qr" class="stack">
+          <input type="hidden" name="_csrf" value="<%= csrfToken %>" />
+          <button class="btn">🔁 Re-send payment request</button>
+        </form>
+      <% } %>
+
+      <% if (nextStatuses.length > 0 && order.status !== ORDER_STATUS.PENDING_PAYMENT) { %>
+        <form method="post" action="/orders/<%= order.id %>/status" class="row">
+          <input type="hidden" name="_csrf" value="<%= csrfToken %>" />
+          <select name="status">
+            <% nextStatuses.forEach(function(s){ %>
+              <option value="<%= s %>"><%= statusLabel(s) %></option>
+            <% }) %>
+          </select>
+          <button class="btn btn-primary">Update status</button>
+        </form>
+      <% } %>
+
+      <% if (order.status !== 'completed' && order.status !== 'cancelled') { %>
+        <form method="post" action="/orders/<%= order.id %>/cancel" class="stack"
+              onsubmit="return confirm('Cancel this order? The customer will be notified.');">
+          <input type="hidden" name="_csrf" value="<%= csrfToken %>" />
+          <button class="btn btn-danger">Cancel order</button>
+        </form>
+      <% } %>
+    </section>
+
+    <section class="panel">
+      <h2>Fulfilment</h2>
+      <form method="post" action="/orders/<%= order.id %>/fulfilment" class="stack">
+        <input type="hidden" name="_csrf" value="<%= csrfToken %>" />
+        <label class="inline">
+          <input type="radio" name="fulfilment_type" value="pickup"
+            <%= order.fulfilment_type !== 'delivery' ? 'checked' : '' %> /> Pickup
+        </label>
+        <label class="inline">
+          <input type="radio" name="fulfilment_type" value="delivery"
+            <%= order.fulfilment_type === 'delivery' ? 'checked' : '' %> /> Delivery
+        </label>
+        <label>Delivery address
+          <textarea name="delivery_address" rows="2"><%= order.delivery_address || '' %></textarea>
+        </label>
+        <label>Assign delivery person
+          <select name="delivery_staff_id">
+            <option value="">— none —</option>
+            <% deliveryStaff.forEach(function(ds){ %>
+              <option value="<%= ds.id %>" <%= order.delivery_staff_id === ds.id ? 'selected' : '' %>><%= ds.name %></option>
+            <% }) %>
+          </select>
+        </label>
+        <button class="btn">Save fulfilment</button>
+      </form>
+    </section>
+  </div>
+
+  <% if (order.fulfilment_type === 'delivery') { %>
+  <div class="detail-grid">
+    <section class="panel" style="grid-column: 1 / -1;">
+      <div class="panel-head">
+        <h2>🛵 Delivery options</h2>
+        <form method="post" action="/orders/<%= order.id %>/delivery-quotes" style="margin:0;">
+          <input type="hidden" name="_csrf" value="<%= csrfToken %>" />
+          <button class="btn btn-sm">🔄 Compare prices</button>
+        </form>
+      </div>
+      <% if (order.delivery_provider) { %>
+        <p>Chosen: <strong><%= order.delivery_provider %></strong><% if (order.delivery_fee_paise != null) { %> · <%= formatMoney(order.delivery_fee_paise) %><% } %><% if (order.delivery_tracking_url) { %> · <a href="<%= order.delivery_tracking_url %>" target="_blank" rel="noopener">track</a><% } %></p>
+      <% } %>
+      <% if (deliveryQuotes && deliveryQuotes.length) { %>
+        <table class="lines">
+          <% deliveryQuotes.forEach(function(q){ %>
+            <tr>
+              <td><strong><%= q.label %></strong><% if (!q.available && q.note) { %> <span class="muted">— <%= q.note %></span><% } %></td>
+              <td class="r"><%= q.feePaise != null ? formatMoney(q.feePaise) : '—' %><% if (q.etaMinutes) { %> <span class="muted">~<%= q.etaMinutes %>m</span><% } %></td>
+              <td class="r">
+                <% if (q.available) { %>
+                <form method="post" action="/orders/<%= order.id %>/delivery-choose" class="inline-form" style="margin:0;">
+                  <input type="hidden" name="_csrf" value="<%= csrfToken %>" />
+                  <input type="hidden" name="provider" value="<%= q.id %>" />
+                  <input type="hidden" name="label" value="<%= q.label %>" />
+                  <input type="hidden" name="fee" value="<%= q.feePaise != null ? (q.feePaise/100) : '' %>" />
+                  <button class="btn btn-sm btn-primary">Choose</button>
+                </form>
+                <% } %>
+              </td>
+            </tr>
+          <% }) %>
+        </table>
+      <% } else { %>
+        <p class="muted">Tap <strong>Compare prices</strong> to quote your own staff and any enabled delivery apps. Set them up in <a href="/settings/delivery">Settings → Delivery apps</a>.</p>
+      <% } %>
+    </section>
+  </div>
+  <% } %>
+</main>
+<%- include('partials/foot') %>

@@ -1,0 +1,46 @@
+<%- include('partials/head') %>
+<%- include('partials/nav') %>
+<main class="container">
+  <%- include('partials/settings-nav') %>
+  <%- include('partials/flash') %>
+
+  <section class="panel">
+    <h2>💳 Payments (Razorpay)</h2>
+    <p class="muted">
+      Status:
+      <% if (configured) { %><strong style="color:var(--ok);">Connected</strong><% } else { %><strong style="color:var(--danger);">Not set up</strong> — customers get a UPI/sample QR until you add keys.<% } %>
+    </p>
+
+    <form method="post" action="/settings/payments" class="settings-form">
+      <input type="hidden" name="_csrf" value="<%= csrfToken %>" />
+
+      <label>Razorpay Key ID
+        <input name="razorpay_key_id" value="<%= values.razorpay_key_id %>" placeholder="rzp_test_XXXXXXXX or rzp_live_XXXXXXXX" autocomplete="off" />
+      </label>
+      <label>Razorpay Key Secret <span class="muted"><%= values.razorpay_key_secret ? '(set — leave blank to keep)' : '(not set)' %></span>
+        <input type="password" name="razorpay_key_secret" value="" placeholder="<%= values.razorpay_key_secret ? '••••••••••••' : 'paste secret' %>" autocomplete="new-password" />
+      </label>
+      <label>Webhook Secret <span class="muted"><%= values.razorpay_webhook_secret ? '(set — leave blank to keep)' : '(not set)' %></span>
+        <input type="password" name="razorpay_webhook_secret" value="" placeholder="<%= values.razorpay_webhook_secret ? '••••••••••••' : 'the secret you set on the webhook' %>" autocomplete="new-password" />
+      </label>
+
+      <div class="flash" style="background:var(--cream-deep); color:var(--ink); font-weight:600;">
+        In your Razorpay dashboard → Settings → Webhooks, add this URL and the events
+        <code>payment_link.paid</code> and <code>payment.captured</code>:<br />
+        <code><%= webhookUrl %></code>
+      </div>
+
+      <hr style="border:none; border-top:1.5px dashed var(--line-strong); margin:.4rem 0;" />
+      <h2 style="font-size:1rem;">Invoice details</h2>
+      <label class="full">Shop address <span class="muted">(shown on the invoice)</span>
+        <textarea name="shop_address" rows="2" placeholder="Shop no., street, area, city, PIN"><%= values.shop_address %></textarea>
+      </label>
+      <label>GSTIN <span class="muted">(optional)</span>
+        <input name="shop_gstin" value="<%= values.shop_gstin %>" placeholder="29ABCDE1234F1Z5" />
+      </label>
+
+      <button class="btn btn-primary">Save payment settings</button>
+    </form>
+  </section>
+</main>
+<%- include('partials/foot') %>

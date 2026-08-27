@@ -1,0 +1,79 @@
+<%- include('partials/head') %>
+<%- include('partials/nav') %>
+<main class="container">
+  <div class="eyebrow">Insights</div>
+  <h1>Reports</h1>
+  <p class="sub">Revenue and highlights from your online orders.</p>
+
+  <div class="stats">
+    <div class="stat s-mint"><div class="n"><%= formatMoney(summary.revenue_paise) %></div><div class="l">Revenue (paid)</div></div>
+    <div class="stat s-sky"><div class="n"><%= summary.paid_orders %></div><div class="l">Paid orders</div></div>
+    <div class="stat s-lemon"><div class="n"><%= formatMoney(summary.avg_paise) %></div><div class="l">Avg order</div></div>
+    <div class="stat s-pink"><div class="n"><%= formatMoney(summary.pending_paise) %></div><div class="l"><%= summary.pending_orders %> awaiting payment</div></div>
+  </div>
+
+  <div class="detail-grid">
+    <section class="panel">
+      <h2>Revenue · last 14 days</h2>
+      <% if (byDay.length === 0) { %>
+        <p class="muted">No paid orders yet.</p>
+      <% } else { %>
+        <div class="bars">
+          <% byDay.slice().reverse().forEach(function(d){ %>
+            <div class="bar-row">
+              <span class="bar-label"><%= d.day.slice(5) %></span>
+              <span class="bar-track">
+                <span class="bar-fill" style="width: <%= peak ? Math.max(4, Math.round(d.paise / peak * 100)) : 0 %>%"></span>
+              </span>
+              <span class="bar-val"><%= formatMoney(d.paise) %></span>
+            </div>
+          <% }) %>
+        </div>
+      <% } %>
+    </section>
+
+    <section class="panel">
+      <h2>🏆 Largest order</h2>
+      <% if (!largest) { %>
+        <p class="muted">No orders yet.</p>
+      <% } else { %>
+        <p class="big-num"><%= formatMoney(largest.total_paise) %></p>
+        <p><a href="/orders/<%= largest.id %>">Order #<%= largest.id %></a> — <%= largest.customer_name || 'Customer' %><br />
+          <span class="muted"><%= largest.created_at %></span></p>
+      <% } %>
+    </section>
+  </div>
+
+  <div class="detail-grid">
+    <section class="panel">
+      <h2>🍦 Most ordered products</h2>
+      <% if (products.length === 0) { %>
+        <p class="muted">No paid orders yet.</p>
+      <% } else { %>
+        <table class="lines">
+          <thead><tr><th>Product</th><th class="r">Qty</th><th class="r">Revenue</th></tr></thead>
+          <% products.forEach(function(p){ %>
+            <tr><td><%= p.name %></td><td class="r"><%= p.qty %></td><td class="r"><%= formatMoney(p.revenue_paise) %></td></tr>
+          <% }) %>
+        </table>
+      <% } %>
+    </section>
+
+    <section class="panel">
+      <h2>⭐ Popular clients</h2>
+      <% if (customers.length === 0) { %>
+        <p class="muted">No paid orders yet.</p>
+      <% } else { %>
+        <table class="lines">
+          <thead><tr><th>Customer</th><th class="r">Orders</th><th class="r">Spent</th></tr></thead>
+          <% customers.forEach(function(c){ %>
+            <tr class="clickable" onclick="location.href='/customers/<%= c.wa_id %>'">
+              <td><%= c.name || c.wa_id %></td><td class="r"><%= c.orders %></td><td class="r"><%= formatMoney(c.spent_paise) %></td>
+            </tr>
+          <% }) %>
+        </table>
+      <% } %>
+    </section>
+  </div>
+</main>
+<%- include('partials/foot') %>

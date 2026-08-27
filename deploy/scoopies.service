@@ -1,0 +1,29 @@
+# systemd unit for running Scoopies directly on the Oracle VM (no Docker).
+#
+# Install:
+#   sudo cp deploy/scoopies.service /etc/systemd/system/scoopies.service
+#   sudo systemctl daemon-reload
+#   sudo systemctl enable --now scoopies
+#   journalctl -u scoopies -f      # watch logs (WhatsApp QR appears here on first run)
+#
+# Assumes the repo is checked out at /opt/scoopies and built (npm ci && npm run build),
+# and that /opt/scoopies/.env is filled in.
+
+[Unit]
+Description=Scoopies WhatsApp ice cream ordering system
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=ubuntu
+WorkingDirectory=/opt/scoopies
+EnvironmentFile=/opt/scoopies/.env
+ExecStart=/usr/bin/node dist/index.js
+Restart=always
+RestartSec=5
+# Give the SQLite DB and WhatsApp auth a stable home.
+StateDirectory=scoopies
+
+[Install]
+WantedBy=multi-user.target
