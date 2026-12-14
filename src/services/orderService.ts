@@ -360,6 +360,29 @@ async function fetchImageBuffer(url: string): Promise<Buffer | null> {
   }
 }
 
+/**
+ * Permanently delete an order. Returns committed stock to inventory unless the
+ * order was completed (genuinely sold) or already cancelled (stock already
+ * restored). This cannot be undone.
+ */
+export function deleteOrder(orderId: number): void {
+  const order = ordersRepo.getOrderWithItems(orderId);
+  if (!order) return;
+  const restock =
+    order.stock_committed_at != null &&
+    order.status !== ORDER_STATUS.COMPLETED &&
+    order.status !== ORDER_STATUS.CANCELLED;
+  if (restock) {
+    for (const item of order.items) {
+      if (item.product_id != null) {
+        productsRepo.adjustStock(item.product_id, item.quantity);
+      }
+    }
+  }
+  ordersRepo.deleteOrderRow(orderId);
+  logger.info({ orderId, restocked: restock }, "Order deleted");
+}
+
 /** A pay-at-counter pickup — payment is collected when the customer collects. */
 function isPayAtCounter(order: { payment_method: string | null }): boolean {
   return order.payment_method === "pickup";
