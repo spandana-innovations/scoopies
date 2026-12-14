@@ -448,8 +448,13 @@ async function handleText(
   }
 
   // Menu → send the catalogue (split across messages).
-  if (MENU_WORDS.has(lower)) {
+  // "Full menu" → the complete numbered list; plain "menu" → a category chooser.
+  if (/^(full|all|everything|see all|full menu|whole menu|entire menu|complete menu)$/.test(lower)) {
     for (const msg of menuMessages()) await send(msg);
+    return;
+  }
+  if (MENU_WORDS.has(lower)) {
+    await send(categoryChooser());
     return;
   }
 
@@ -571,17 +576,37 @@ function welcomeText(): string {
 }
 
 /** #4 The opening prompt: our menu categories + the quick lanes from the blueprint. */
+/** A → first category, B → second, … (falls back to numbers past 26). */
+function letterFor(i: number): string {
+  return i < 26 ? String.fromCharCode(65 + i) : String(i + 1);
+}
+
 function categoriesMessage(): string {
   const groups = listProductGroups();
   if (groups.length === 0) {
     return "Our menu is being set up — please check back shortly! 🍦";
   }
-  const lines = groups.map((g, i) => `${i + 1}. ${g.category} (${g.items.length})`);
+  const lines = groups.map((g, i) => `${letterFor(i)}. ${g.category} (${g.items.length})`);
   return (
     `🍨 *What are we scooping today?*\n\n` +
     lines.join("\n") +
     `\n\n🍦 *Just tell me what you'd like* — like *2 vanilla* — and I'll add it up.\n` +
-    `Or tap a *category* above, or say *menu*, *help me pick*, or *track*.`
+    `Or reply a *letter* to browse a category, or say *full* for the whole menu.`
+  );
+}
+
+/** The menu request: ask which category they'd like, lettered, + a full-menu option. */
+function categoryChooser(): string {
+  const groups = listProductGroups();
+  if (groups.length === 0) {
+    return "Our menu is being set up — please check back shortly! 🍦";
+  }
+  const lines = groups.map((g, i) => `${letterFor(i)}. ${g.category} (${g.items.length})`);
+  return (
+    `🍨 *Which would you like to see?*\n\n` +
+    lines.join("\n") +
+    `\n\nReply a *letter* (like *A*) to see that category.\n` +
+    `Or reply *full* to see the whole menu. 🍦`
   );
 }
 
@@ -626,6 +651,12 @@ function categorySelection(lower: string): string | null {
   const groups = listProductGroups();
   if (groups.length === 0) return null;
   let g = groups.find((x) => x.category.toLowerCase() === lower);
+  // A single letter picks a category by position (A → 1st, B → 2nd, …).
+  if (!g && /^[a-z]$/.test(lower)) {
+    const idx = lower.charCodeAt(0) - 97;
+    if (idx >= 0 && idx < groups.length) g = groups[idx];
+  }
+  // A bare number still works too.
   if (!g) {
     const n = parseInt(lower, 10);
     if (String(n) === lower && n >= 1 && n <= groups.length) g = groups[n - 1];

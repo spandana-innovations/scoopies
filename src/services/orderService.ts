@@ -132,19 +132,20 @@ export async function sendPaymentRequest(order: OrderWithItems): Promise<void> {
     logger.warn({ orderId: order.id }, "Razorpay configured but link failed; falling back to UPI/sample");
   }
 
-  // 2) Real UPI QR (when a VPA is configured).
+  // 2) Real UPI QR (when a VPA is configured) — send the QR *and* a tappable
+  //    pay link (the upi://pay deep link opens GPay/PhonePe/Paytm on tap).
   if (settings.upiVpa()) {
-    const { png } = await buildUpiQrPng({
+    const { uri, png } = await buildUpiQrPng({
       amountPaise: order.total_paise,
       note: `${settings.shopName()} order #${order.id}`,
       reference: `ORDER${order.id}`,
     });
     const scanLine = atCounter
-      ? payNowLead
-      : `${payNowLead}\nScan with any UPI app (GPay, PhonePe, Paytm…).`;
+      ? `${payNowLead}\n👉 Tap to pay: ${uri}`
+      : `${payNowLead}\n👉 Tap to pay: ${uri}\nor scan the QR with any UPI app (GPay, PhonePe, Paytm…).`;
     const caption = `${summary}\n\n${scanLine}\n\n${confirmLine}`;
     await messenger.sendImage(order.customer_wa_id, png, caption);
-    logger.info({ orderId: order.id, atCounter }, "UPI payment QR sent");
+    logger.info({ orderId: order.id, atCounter }, "UPI payment QR + link sent");
     return;
   }
 
