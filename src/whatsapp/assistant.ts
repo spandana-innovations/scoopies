@@ -36,7 +36,7 @@ function fmt(products: Product[], limit = 12): string {
 }
 
 function orderHint(): string {
-  return `\n\nTo add one, reply with its number, e.g. *item 12 x 1*.`;
+  return `\n\nTo add one, reply with its item number and quantity, e.g. *12 x 1*.`;
 }
 
 export function assistantReply(text: string): string | null {

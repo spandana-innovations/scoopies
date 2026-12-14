@@ -69,15 +69,27 @@ export function parseTextCart(text: string): IncomingOrder["lines"] {
 }
 
 /**
- * Matches "order by item number" phrasing: `item 2 x 5`, `itm 2 x5`, `#34 x 3`,
- * `no. 7`, `item 12` (qty defaults to 1). Requires an item/#/no prefix so it is
- * never confused with quantity-first name orders like "2 Vanilla".
+ * Matches "order by item number" phrasing and resolves it to a cart line.
+ * Two accepted shapes:
+ *
+ *   1. Prefixed: `item 2 x 5`, `itm 2 x5`, `#34 x 3`, `no. 7`, `item 12`
+ *      (quantity optional, defaults to 1).
+ *   2. Bare:     `4 x 5`, `4x5`, `4 * 5`, `4×5`  →  item 4, quantity 5.
+ *      The bare form REQUIRES a separator (x, asterisk or ×) and a second
+ *      number, so it's never confused with a name order like "2 Vanilla".
  */
 function matchItemNumber(chunk: string): CartLine | null {
-  const m = chunk
-    .toLowerCase()
-    .match(/^(?:item|itm|no\.?|#)\s*(\d+)\s*(?:[x*×]\s*(\d+))?$/);
+  const lower = chunk.toLowerCase();
+
+  // Prefixed form (quantity optional).
+  const prefixed = lower.match(/^(?:item|itm|no\.?|#)\s*(\d+)\s*(?:[x*×]\s*(\d+))?$/);
+  // Bare "N x Q" form (separator + quantity required): first number is the
+  // item, second is how many. e.g. "4 x 5" = 5 units of item 4.
+  const bare = lower.match(/^(\d+)\s*[x*×]\s*(\d+)$/);
+
+  const m = prefixed ?? bare;
   if (!m) return null;
+
   const itemNo = parseInt(m[1], 10);
   const qty = m[2] ? parseInt(m[2], 10) : 1;
   const product = getProductByItemNumber(itemNo);

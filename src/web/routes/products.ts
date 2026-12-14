@@ -74,13 +74,15 @@ productsRouter.post("/products", (req, res) => {
 productsRouter.post("/products/:id", (req, res) => {
   const id = Number(req.params.id);
   try {
-    const { name, price, description, is_active, image_url } = req.body as Record<
-      string,
-      string
-    >;
+    const { name, price, description, is_active, image_url, category } =
+      req.body as Record<string, string>;
     updateProduct(id, {
       name: name?.trim(),
-      description: description?.trim() || null,
+      // Only touch description when the form actually submitted it, so a quick
+      // row edit doesn't wipe an existing description.
+      description:
+        "description" in req.body ? description?.trim() || null : undefined,
+      category: "category" in req.body ? category?.trim() || "Other" : undefined,
       price_paise: price ? rupeesToPaise(price) : undefined,
       is_active: is_active === "on" || is_active === "1" || is_active === "true",
       image_url: image_url !== undefined ? image_url.trim() || null : undefined,

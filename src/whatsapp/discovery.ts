@@ -257,7 +257,7 @@ function listType(waId: string, type: string): DiscoveryResult {
   const items = inStock().filter((p) => typeOf(p) === type);
   sessions.delete(waId);
   if (!items.length) return { replies: [`No ${TYPE_LABELS[type] || type} in stock right now — send *menu* to browse. 🍦`], done: true };
-  return { replies: [`🍦 *${TYPE_LABELS[type] || type}*\n${fmt(items)}\n\nAdd by number, e.g. *item ${items[0].item_number} x 2*.`], done: true };
+  return { replies: [`🍦 *${TYPE_LABELS[type] || type}*\n${fmt(items)}\n\nAdd by number, e.g. *${items[0].item_number} x 2*.`], done: true };
 }
 
 function listTypeFamily(waId: string, type: string, fam: string): DiscoveryResult {
@@ -265,7 +265,7 @@ function listTypeFamily(waId: string, type: string, fam: string): DiscoveryResul
   if (!items.length) items = inStock().filter((p) => typeOf(p) === type);
   sessions.delete(waId);
   if (!items.length) return { replies: [`Nothing in stock there right now — send *menu* to browse. 🍦`], done: true };
-  return { replies: [`🍦 *${fam} ${TYPE_LABELS[type] || type}*\n${fmt(items)}\n\nAdd by number, e.g. *item ${items[0].item_number} x 2*.`], done: true };
+  return { replies: [`🍦 *${fam} ${TYPE_LABELS[type] || type}*\n${fmt(items)}\n\nAdd by number, e.g. *${items[0].item_number} x 2*.`], done: true };
 }
 
 function fmt(items: Product[], limit = 14): string {

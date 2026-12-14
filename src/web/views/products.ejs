@@ -11,11 +11,14 @@
   </div>
   <%- include('partials/flash') %>
 
-  <!-- #21 Category jump-nav: click a chip to jump straight to that section. -->
+  <!-- Shared category suggestions (used by every row + the add dialog). -->
+  <datalist id="catlist"><% groups.forEach(function(g){ %><option value="<%= g.category %>"></option><% }) %></datalist>
+
+  <!-- Category jump-nav: click a chip to jump straight to that section. -->
   <% if (groups.length > 1) { %>
     <nav class="catnav">
       <% groups.forEach(function(group, gi) { %>
-        <a class="chip" href="#cat-<%= gi %>"><%= group.category %></a>
+        <a class="chip" href="#cat-<%= gi %>"><%= group.category %> <span class="chip-n"><%= group.items.length %></span></a>
       <% }) %>
     </nav>
   <% } %>
@@ -28,67 +31,75 @@
     <section class="panel cat-section" id="cat-<%= gi %>">
       <h2 class="cat-head" onclick="this.closest('.cat-section').classList.toggle('collapsed')">
         <span class="cat-caret">▾</span> 🍨 <%= group.category %>
-        <span class="muted" style="font-weight:600;">· <%= group.items.length %></span>
+        <span class="cat-tally"><%= group.items.length %></span>
       </h2>
-      <div class="table-scroll cat-body">
-        <table class="grid-table products-table">
-          <thead>
-            <tr><th>#</th><th>Photo</th><th>Item</th><th>Price</th><th>Stock</th><th>Active</th><th>Restock</th></tr>
-          </thead>
-          <tbody>
-            <% group.items.forEach(function(p) { %>
-              <tr class="<%= p.is_active ? '' : 'row-off' %>">
-                <td><span class="itemno"><%= p.item_number != null ? p.item_number : '—' %></span></td>
-                <td>
-                  <div class="pcell">
-                    <% if (p.image_url) { %>
-                      <img class="pthumb" src="<%= p.image_url %>" alt="" data-name="<%= p.name %>" data-pid="<%= p.id %>" onclick="openLightbox(this)" title="Click to view / replace" />
-                    <% } else { %>
-                      <label class="pthumb pthumb-empty" title="Upload photo">🍦
-                        <input type="file" id="imgfile-<%= p.id %>" name="image" accept="image/*" form="imgform-<%= p.id %>" onchange="document.getElementById('imgform-<%= p.id %>').submit()" hidden />
-                      </label>
-                    <% } %>
-                    <form method="post" action="/products/<%= p.id %>/image" enctype="multipart/form-data" id="imgform-<%= p.id %>" class="upload-form">
-                      <input type="hidden" name="_csrf" value="<%= csrfToken %>" />
-                      <% if (p.image_url) { %>
-                        <input type="file" id="imgfile-<%= p.id %>" name="image" accept="image/*" onchange="this.form.submit()" hidden />
-                      <% } %>
-                    </form>
-                  </div>
-                </td>
-                <td class="cell-name">
-                  <form method="post" action="/products/<%= p.id %>" class="row-form">
-                    <input type="hidden" name="_csrf" value="<%= csrfToken %>" />
-                    <input name="name" value="<%= p.name %>" class="w-name" />
-                </td>
-                <td>
-                    <div class="price-in"><span><%= currency %></span><input name="price" type="number" step="1" min="0" value="<%= p.price_paise % 100 === 0 ? p.price_paise/100 : (p.price_paise/100).toFixed(2) %>" class="w-sm" /></div>
-                </td>
-                <td class="<%= p.stock <= 5 ? 'low' : '' %>"><strong><%= p.stock %></strong></td>
-                <td>
-                    <div class="active-cell">
-                      <label class="switch" title="Active"><input type="checkbox" name="is_active" <%= p.is_active ? 'checked' : '' %> /></label>
-                      <button class="btn btn-sm">Save</button>
-                    </div>
-                  </form>
-                </td>
-                <td>
-                  <form method="post" action="/products/<%= p.id %>/stock" class="inline-form">
-                    <input type="hidden" name="_csrf" value="<%= csrfToken %>" />
-                    <input name="delta" type="number" value="10" class="w-xs" />
-                    <button class="btn btn-sm btn-primary">Add</button>
-                  </form>
-                </td>
-              </tr>
-            <% }) %>
-          </tbody>
-        </table>
+      <div class="cat-body plist">
+        <% group.items.forEach(function(p) { %>
+          <div class="prow <%= p.is_active ? '' : 'prow-off' %>">
+
+            <!-- Photo (click to view / replace) -->
+            <div class="prow-photo">
+              <% if (p.image_url) { %>
+                <img class="pthumb" src="<%= p.image_url %>" alt="" data-name="<%= p.name %>" data-pid="<%= p.id %>" onclick="openLightbox(this)" title="Click to view / replace" />
+                <form method="post" action="/products/<%= p.id %>/image" enctype="multipart/form-data" id="imgform-<%= p.id %>" class="upload-form">
+                  <input type="hidden" name="_csrf" value="<%= csrfToken %>" />
+                  <input type="file" id="imgfile-<%= p.id %>" name="image" accept="image/*" onchange="this.form.submit()" hidden />
+                </form>
+              <% } else { %>
+                <label class="pthumb pthumb-empty" title="Upload photo">🍦
+                  <input type="file" id="imgfile-<%= p.id %>" name="image" accept="image/*" form="imgform-<%= p.id %>" onchange="document.getElementById('imgform-<%= p.id %>').submit()" hidden />
+                </label>
+                <form method="post" action="/products/<%= p.id %>/image" enctype="multipart/form-data" id="imgform-<%= p.id %>" class="upload-form">
+                  <input type="hidden" name="_csrf" value="<%= csrfToken %>" />
+                </form>
+              <% } %>
+            </div>
+
+            <!-- Details: one form, one Save -->
+            <form method="post" action="/products/<%= p.id %>" class="prow-main">
+              <input type="hidden" name="_csrf" value="<%= csrfToken %>" />
+              <div class="prow-top">
+                <span class="itemno"><%= p.item_number != null ? p.item_number : '—' %></span>
+                <input name="name" value="<%= p.name %>" class="prow-name" aria-label="Name" />
+              </div>
+              <div class="prow-fields">
+                <label class="field field-cat">
+                  <span class="field-lbl">Category</span>
+                  <input name="category" list="catlist" value="<%= p.category %>" placeholder="Other" />
+                </label>
+                <label class="field field-price">
+                  <span class="field-lbl">Price</span>
+                  <span class="price-in"><span><%= currency %></span><input name="price" type="number" step="1" min="0" value="<%= p.price_paise % 100 === 0 ? p.price_paise/100 : (p.price_paise/100).toFixed(2) %>" /></span>
+                </label>
+                <label class="field field-active">
+                  <span class="field-lbl">Active</span>
+                  <span class="switch"><input type="checkbox" name="is_active" <%= p.is_active ? 'checked' : '' %> /></span>
+                </label>
+                <button class="btn btn-sm btn-primary prow-save">Save</button>
+              </div>
+            </form>
+
+            <!-- Stock + restock -->
+            <div class="prow-stock">
+              <div class="stock-badge <%= p.stock <= 5 ? 'low' : '' %>">
+                <span class="stock-n"><%= p.stock %></span>
+                <span class="stock-l">in stock</span>
+              </div>
+              <form method="post" action="/products/<%= p.id %>/stock" class="stock-step">
+                <input type="hidden" name="_csrf" value="<%= csrfToken %>" />
+                <input name="delta" type="number" value="10" class="w-xs" aria-label="Restock amount" />
+                <button class="btn btn-sm">Add</button>
+              </form>
+            </div>
+
+          </div>
+        <% }) %>
       </div>
     </section>
   <% }) %>
 </main>
 
-<!-- #22 Add-item modal -->
+<!-- Add-item modal -->
 <dialog id="addDlg" class="dlg">
   <form method="post" action="/products" class="stack">
     <input type="hidden" name="_csrf" value="<%= csrfToken %>" />
@@ -97,8 +108,7 @@
     <label>Name<input name="name" placeholder="Vanilla Konero" required /></label>
     <label>SKU<input name="sku" placeholder="VAN-KONERO" required /></label>
     <label>Category
-      <input name="category" list="catlist" placeholder="Konero Cones" />
-      <datalist id="catlist"><% groups.forEach(function(g){ %><option value="<%= g.category %>"></option><% }) %></datalist>
+      <input name="category" list="catlist" placeholder="Sundaes" />
     </label>
     <div class="row" style="gap:.8rem;">
       <label style="flex:1;">Price (<%= currency %>)<input name="price" type="number" step="1" min="0" placeholder="30" required /></label>
@@ -112,7 +122,7 @@
   </form>
 </dialog>
 
-<!-- #5 Image lightbox -->
+<!-- Image lightbox -->
 <div id="lightbox" class="lightbox" onclick="if(event.target===this)closeLightbox()">
   <div class="lightbox-inner">
     <button type="button" class="icon-btn lb-close" onclick="closeLightbox()" aria-label="Close">✕</button>

@@ -81,6 +81,7 @@ export interface Order {
   updated_at: string;
   paid_at: string | null;
   completed_at: string | null;
+  stock_committed_at: string | null;
 }
 
 export interface Customer {

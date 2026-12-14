@@ -113,3 +113,68 @@ test("invalid status transition is rejected", async () => {
   // pending_payment cannot jump straight to completed
   await assert.rejects(() => advanceStatus(order.id, ORDER_STATUS.COMPLETED));
 });
+
+test("bare 'N x Q' orders by item number (4 x 5 = 5 of item 4)", () => {
+  // Item numbers are assigned in creation order: Vanilla=1, Chocolate=2, Mango=3.
+  const van = getProductBySku("VAN")!;
+  const line = parseTextCart(`${van.item_number} x 5`);
+  assert.equal(line.length, 1);
+  assert.equal(line[0].name, "Vanilla");
+  assert.equal(line[0].quantity, 5);
+
+  // Separators, spacing and case all work: "5x6", "5 X 6", "item 5 x 6".
+  assert.equal(parseTextCart(`${van.item_number}x2`)[0]?.quantity, 2);
+  assert.equal(parseTextCart(`${van.item_number} X 4`)[0]?.name, "Vanilla");
+  assert.equal(parseTextCart(`${van.item_number} X 4`)[0]?.quantity, 4);
+  assert.equal(parseTextCart(`item ${van.item_number} x 3`)[0]?.quantity, 3);
+
+  // A quantity-first name order is NOT treated as an item number.
+  const byName = parseTextCart("2 Vanilla");
+  assert.equal(byName[0]?.name, "Vanilla");
+  assert.equal(byName[0]?.quantity, 2);
+});
+
+test("pay-at-counter pickup: packs before payment, settles at handover, no double stock hit", async () => {
+  const vanBefore = getProductBySku("VAN")!.stock;
+  const order = await createOrderFromCart({
+    customerWaId: "944444444444",
+    lines: parseTextCart("2 Vanilla"),
+    fulfilment: "pickup",
+    paymentMethod: "pickup", // pay at the counter
+  });
+  assert.equal(order.status, ORDER_STATUS.PENDING_PAYMENT);
+  assert.equal(getProductBySku("VAN")!.stock, vanBefore, "stock untouched while pending");
+
+  // Start packing while still unpaid — allowed for pay-at-counter pickups.
+  await advanceStatus(order.id, ORDER_STATUS.PREPARING);
+  const packing = getOrderWithItems(order.id)!;
+  assert.equal(packing.status, ORDER_STATUS.PREPARING);
+  assert.ok(packing.stock_committed_at, "stock committed when packing started");
+  assert.equal(packing.paid_at, null, "not paid yet");
+  assert.equal(getProductBySku("VAN")!.stock, vanBefore - 2, "stock deducted once");
+
+  // Handover: ready → completed settles the counter payment.
+  await advanceStatus(order.id, ORDER_STATUS.READY_FOR_PICKUP);
+  await advanceStatus(order.id, ORDER_STATUS.COMPLETED);
+  const done = getOrderWithItems(order.id)!;
+  assert.equal(done.status, ORDER_STATUS.COMPLETED);
+  assert.ok(done.paid_at, "paid_at stamped at handover");
+  assert.equal(done.payment_method, "counter");
+  assert.equal(getProductBySku("VAN")!.stock, vanBefore - 2, "no double deduction");
+});
+
+test("cancelling an unpaid pay-at-counter pickup mid-pack restores stock", async () => {
+  const chocBefore = getProductBySku("CHOC")!.stock;
+  const order = await createOrderFromCart({
+    customerWaId: "955555555555",
+    lines: parseTextCart("2 Chocolate"),
+    fulfilment: "pickup",
+    paymentMethod: "pickup",
+  });
+  await advanceStatus(order.id, ORDER_STATUS.PREPARING); // commits stock, still unpaid
+  assert.equal(getProductBySku("CHOC")!.stock, chocBefore - 2);
+
+  await cancelOrder(order.id);
+  assert.equal(getProductBySku("CHOC")!.stock, chocBefore, "stock restored on cancel");
+  assert.equal(getOrderWithItems(order.id)!.status, ORDER_STATUS.CANCELLED);
+});

@@ -93,6 +93,21 @@ export function setPaymentLink(id: number, url: string): void {
 }
 
 /** Record how an order was paid (method, gateway ref, invoice number). */
+/**
+ * Stamps stock_committed_at the first time an order's stock is deducted.
+ * Idempotent: only sets it when still null, so callers can't double-deduct.
+ * Returns true if this call did the stamping (i.e. the caller should deduct).
+ */
+export function markStockCommitted(id: number): boolean {
+  const info = getDb()
+    .prepare(
+      `UPDATE orders SET stock_committed_at = datetime('now'), updated_at = datetime('now')
+       WHERE id = ? AND stock_committed_at IS NULL`
+    )
+    .run(id);
+  return info.changes > 0;
+}
+
 export function recordPayment(
   id: number,
   opts: { method?: string | null; ref?: string | null; invoiceNo?: string | null }
@@ -165,6 +180,7 @@ export function getOrderWithItems(id: number): OrderWithItems | undefined {
 
 export function listOrders(filter?: {
   status?: OrderStatus | OrderStatus[];
+  paymentMethod?: string;
   limit?: number;
 }): OrderWithItems[] {
   const db = getDb();
@@ -175,6 +191,11 @@ export function listOrders(filter?: {
     const statuses = Array.isArray(filter.status) ? filter.status : [filter.status];
     clauses.push(`o.status IN (${statuses.map(() => "?").join(",")})`);
     params.push(...statuses);
+  }
+
+  if (filter?.paymentMethod) {
+    clauses.push("o.payment_method = ?");
+    params.push(filter.paymentMethod);
   }
 
   const where = clauses.length ? `WHERE ${clauses.join(" AND ")}` : "";

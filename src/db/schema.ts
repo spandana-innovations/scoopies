@@ -130,6 +130,10 @@ export function migrate(db: Database.Database): void {
   ensureColumn(db, "orders", "delivery_provider", "TEXT");
   ensureColumn(db, "orders", "delivery_fee_paise", "INTEGER");
   ensureColumn(db, "orders", "delivery_tracking_url", "TEXT");
+  // Set when an order's stock has been deducted. Decouples stock commitment
+  // from payment so pay-at-counter pickups can be packed (and commit stock)
+  // before they're paid, without ever double-deducting.
+  ensureColumn(db, "orders", "stock_committed_at", "TEXT");
 
   ensureColumn(db, "customers", "profile_pic_url", "TEXT");
   ensureColumn(db, "customers", "contact_phone", "TEXT");
