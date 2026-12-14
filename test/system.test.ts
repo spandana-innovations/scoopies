@@ -122,8 +122,10 @@ test("bare 'N x Q' orders by item number (4 x 5 = 5 of item 4)", () => {
   assert.equal(line[0].name, "Vanilla");
   assert.equal(line[0].quantity, 5);
 
-  // Separators and the "item" prefix both still work.
+  // Separators, spacing and case all work: "5x6", "5 X 6", "item 5 x 6".
   assert.equal(parseTextCart(`${van.item_number}x2`)[0]?.quantity, 2);
+  assert.equal(parseTextCart(`${van.item_number} X 4`)[0]?.name, "Vanilla");
+  assert.equal(parseTextCart(`${van.item_number} X 4`)[0]?.quantity, 4);
   assert.equal(parseTextCart(`item ${van.item_number} x 3`)[0]?.quantity, 3);
 
   // A quantity-first name order is NOT treated as an item number.

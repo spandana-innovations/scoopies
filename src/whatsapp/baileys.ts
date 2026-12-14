@@ -549,8 +549,9 @@ async function handleText(
       .join("\n");
     await send(
       `Hmm, I couldn't find *"${trimmed}"* exactly. Did you mean:\n${list}\n\n` +
-        `Just tell me the flavour and how many — like *2 ${guesses[0].name.split(" ")[0].toLowerCase()}* — ` +
-        `or say *menu* or *help me pick*.`
+        `Order by name like *2 ${guesses[0].name.split(" ")[0].toLowerCase()}*` +
+        (guesses[0].item_number != null ? `, or by number like *${guesses[0].item_number} x 2*` : "") +
+        ` — or say *menu* or *help me pick*.`
     );
     return;
   }
@@ -638,7 +639,9 @@ function categorySelection(lower: string): string | null {
     `🍦 *${g.category}*\n\n` +
     items.join("\n") +
     `\n\nJust tell me what you'd like` +
-    (first ? ` — like *2 ${first.name.split(" ")[0].toLowerCase()}*` : "") +
+    (first
+      ? ` — by name like *2 ${first.name.split(" ")[0].toLowerCase()}*, or by number like *${first.item_number} x 2*`
+      : "") +
     ` — browse another category, or say *yes* when you're done.`
   );
 }
@@ -701,7 +704,8 @@ function menuMessages(): string[] {
 
   const header =
     `🍦 *${shopName()}* — Menu\n` +
-    `To order, just tell me the flavour and how many — like *2 vanilla*.\n`;
+    `To order, tell me the flavour and how many — like *2 vanilla* — ` +
+    `or use the item number, like *23 x 4*.\n`;
 
   const chunks: string[] = [];
   let buf = header;
