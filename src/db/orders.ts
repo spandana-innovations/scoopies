@@ -108,6 +108,16 @@ export function markStockCommitted(id: number): boolean {
   return info.changes > 0;
 }
 
+/** Permanently delete an order and its line items. */
+export function deleteOrderRow(id: number): void {
+  const db = getDb();
+  const tx = db.transaction(() => {
+    db.prepare("DELETE FROM order_items WHERE order_id = ?").run(id);
+    db.prepare("DELETE FROM orders WHERE id = ?").run(id);
+  });
+  tx();
+}
+
 export function recordPayment(
   id: number,
   opts: { method?: string | null; ref?: string | null; invoiceNo?: string | null }

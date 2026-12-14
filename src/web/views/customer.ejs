@@ -14,8 +14,7 @@
       <p class="muted"><%= customer.wa_id %><% if (customer.email) { %> · <%= customer.email %><% } %></p>
       <div class="btn-row">
         <a class="btn btn-sm" href="tel:+<%= customer.wa_id %>">📞 Call</a>
-        <a class="btn btn-sm" href="https://wa.me/<%= customer.wa_id %>" target="_blank" rel="noopener">💬 WhatsApp</a>
-        <a class="btn btn-sm" href="/chat/<%= customer.wa_id %>" target="_blank" rel="noopener">↗ Pop-out chat</a>
+        <a class="btn btn-sm" href="/chat/<%= customer.wa_id %>">💬 Full chat</a>
         <a class="btn btn-sm" href="/orders/new?wa=<%= customer.wa_id %>">＋ New order</a>
       </div>
     </div>

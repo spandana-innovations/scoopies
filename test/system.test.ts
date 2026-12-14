@@ -13,6 +13,7 @@ import {
   markPaid,
   advanceStatus,
   cancelOrder,
+  deleteOrder,
 } from "../src/services/orderService";
 
 // Seed a small catalogue once for the DB-backed tests.
@@ -184,4 +185,24 @@ test("cancelling an unpaid pay-at-counter pickup mid-pack restores stock", async
   await cancelOrder(order.id);
   assert.equal(getProductBySku("CHOC")!.stock, chocBefore, "stock restored on cancel");
   assert.equal(getOrderWithItems(order.id)!.status, ORDER_STATUS.CANCELLED);
+});
+
+test("deleting an in-progress order restores its stock; deleting a completed one does not", async () => {
+  const before = getProductBySku("VAN")!.stock;
+  const o1 = await createOrderFromCart({ customerWaId: "961111111111", lines: parseTextCart("2 Vanilla"), fulfilment: "pickup", paymentMethod: "pickup" });
+  await advanceStatus(o1.id, ORDER_STATUS.PREPARING); // commits stock
+  assert.equal(getProductBySku("VAN")!.stock, before - 2);
+  deleteOrder(o1.id);
+  assert.equal(getOrderWithItems(o1.id), undefined, "order row gone");
+  assert.equal(getProductBySku("VAN")!.stock, before, "stock restored on delete");
+
+  // A completed (sold) order: delete must NOT restore stock.
+  const o2 = await createOrderFromCart({ customerWaId: "962222222222", lines: parseTextCart("1 Vanilla") });
+  await markPaid(o2.id);                       // deducts 1
+  await advanceStatus(o2.id, ORDER_STATUS.PREPARING);
+  await advanceStatus(o2.id, ORDER_STATUS.READY_FOR_PICKUP);
+  await advanceStatus(o2.id, ORDER_STATUS.COMPLETED);
+  const afterSold = getProductBySku("VAN")!.stock;
+  deleteOrder(o2.id);
+  assert.equal(getProductBySku("VAN")!.stock, afterSold, "sold stock not restored");
 });

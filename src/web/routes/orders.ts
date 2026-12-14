@@ -23,6 +23,7 @@ import {
   advanceStatus,
   assignDeliveryStaff,
   cancelOrder,
+  deleteOrder,
   createOrderFromCart,
   markPaid,
   sendPaymentRequest,
@@ -266,6 +267,19 @@ ordersRouter.post("/orders/:id/cancel", async (req, res) => {
     await cancelOrder(id);
     return "Order cancelled — customer notified.";
   });
+});
+
+/** Permanently delete an order (cannot be undone). Redirects to the list. */
+ordersRouter.post("/orders/:id/delete", (req, res) => {
+  const id = Number(req.params.id);
+  try {
+    deleteOrder(id);
+    req.session.flash = { type: "success", message: `Order #${id} deleted.` };
+  } catch (err) {
+    logger.error({ err }, "Order delete failed");
+    req.session.flash = { type: "error", message: "Couldn't delete that order." };
+  }
+  res.redirect("/orders");
 });
 
 /** Shared action runner: parses id, runs the action, sets a flash, redirects back. */

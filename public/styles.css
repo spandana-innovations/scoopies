@@ -232,6 +232,8 @@ h2 { font-family: var(--font-head); font-weight: 600; font-size: 1.12rem; margin
 .back { display: inline-block; margin-bottom: .8rem; font-size: .9rem; font-weight: 700; }
 .order-head { display: flex; align-items: center; gap: .8rem; margin-bottom: 1.1rem; flex-wrap: wrap; }
 .order-head h1 { margin: 0; }
+.order-head-total { font-family: var(--font-head); font-weight: 800; font-size: 1.15rem; color: var(--ink); }
+.meta-line { font-size: .82rem; margin: .5rem 0 .4rem; }
 .detail-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 1.35rem; }
 @media (max-width: 760px) { .detail-grid { grid-template-columns: 1fr; } }
 
