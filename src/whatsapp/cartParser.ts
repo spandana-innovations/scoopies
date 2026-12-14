@@ -43,6 +43,38 @@ export function parseNativeOrder(products: RawOrderProduct[]): IncomingOrder["li
  * defaults to 1 when a known flavour is named with no number. Returns only
  * lines that matched a catalogue product.
  */
+/**
+ * Expands a chunk that is only item-number tokens separated by spaces (or
+ * commas handled upstream) into several order lines: "54x5 32x3 3x24" →
+ * item 54 ×5, item 32 ×3, item 3 ×24. Returns null if the chunk contains
+ * anything other than N×Q tokens, so name orders like "2 vanilla" are untouched.
+ */
+function matchItemNumberList(chunk: string): CartLine[] | null {
+  const lower = chunk.toLowerCase();
+  if (!/^(?:\s*\d+\s*[x*×]\s*\d+\s*)+$/.test(lower)) return null;
+  // Need at least two tokens here; a single one is handled by matchItemNumber.
+  const tokens = lower.match(/\d+\s*[x*×]\s*\d+/g);
+  if (!tokens || tokens.length < 2) return null;
+
+  const out: CartLine[] = [];
+  for (const t of tokens) {
+    const m = t.match(/(\d+)\s*[x*×]\s*(\d+)/);
+    if (!m) continue;
+    const itemNo = parseInt(m[1], 10);
+    const qty = parseInt(m[2], 10);
+    const product = getProductByItemNumber(itemNo);
+    if (product && product.is_active === 1 && qty > 0) {
+      out.push({
+        productRef: product.sku,
+        name: product.name,
+        quantity: qty,
+        unitPricePaise: product.price_paise,
+      });
+    }
+  }
+  return out.length ? out : null;
+}
+
 export function parseTextCart(text: string): IncomingOrder["lines"] {
   const catalogue = listProducts();
   if (catalogue.length === 0) return [];
@@ -60,6 +92,12 @@ export function parseTextCart(text: string): IncomingOrder["lines"] {
     const byItem = matchItemNumber(chunk);
     if (byItem) {
       lines.push(byItem);
+      continue;
+    }
+    // Several space-separated number orders in one chunk: "54x5 32x3 3x24".
+    const byItemList = matchItemNumberList(chunk);
+    if (byItemList) {
+      lines.push(...byItemList);
       continue;
     }
     const byName = matchChunk(chunk, catalogue);

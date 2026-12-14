@@ -128,6 +128,13 @@ test("bare 'N x Q' orders by item number (4 x 5 = 5 of item 4)", () => {
   assert.equal(parseTextCart(`${van.item_number} X 4`)[0]?.quantity, 4);
   assert.equal(parseTextCart(`item ${van.item_number} x 3`)[0]?.quantity, 3);
 
+  // Several space-separated number orders in one message.
+  const choc = getProductBySku("CHOC")!;
+  const multi = parseTextCart(`${van.item_number}x2 ${choc.item_number}x3`);
+  assert.equal(multi.length, 2);
+  assert.equal(multi[0].name, "Vanilla"); assert.equal(multi[0].quantity, 2);
+  assert.equal(multi[1].name, "Chocolate"); assert.equal(multi[1].quantity, 3);
+
   // A quantity-first name order is NOT treated as an item number.
   const byName = parseTextCart("2 Vanilla");
   assert.equal(byName[0]?.name, "Vanilla");
