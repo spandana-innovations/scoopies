@@ -438,8 +438,8 @@ async function handleText(
     if (profile && profile.orders_count > 0) {
       await send(
         `👋 Hey${profile.name ? ` ${profile.name}` : ""}, welcome back to *${shopName()}*! 🍦\n\n` +
-          `Send *menu* to see today's flavours, add items by number (e.g. *2 x 3*), ` +
-          `then reply *CONFIRM* to order.`
+          `Just tell me what you'd like — like *2 vanilla* — and say *yes* to order. ` +
+          `Or send *menu* to see today's flavours.`
       );
     } else {
       await send(welcomeText());
@@ -464,7 +464,7 @@ async function handleText(
     return;
   }
   // "Help me choose" lane → guided discovery.
-  if (/^(help me choose|choose|help choose|guide me|recommend( me)?|suggest something)$/.test(lower)) {
+  if (/^(help me (choose|pick)|choose|pick( for me)?|help choose|help pick|guide me|recommend( me)?|suggest something|what do you recommend)$/.test(lower)) {
     for (const m of startChoose(customerWaId).replies) await send(m);
     return;
   }
@@ -549,8 +549,8 @@ async function handleText(
       .join("\n");
     await send(
       `Hmm, I couldn't find *"${trimmed}"* exactly. Did you mean:\n${list}\n\n` +
-        `Add one by number, e.g. *${guesses[0].item_number ?? 1} x 1* — ` +
-        `or send *menu*, or *help me choose*.`
+        `Just tell me the flavour and how many — like *2 ${guesses[0].name.split(" ")[0].toLowerCase()}* — ` +
+        `or say *menu* or *help me pick*.`
     );
     return;
   }
@@ -558,11 +558,10 @@ async function handleText(
   // Fallback help — never creates an order.
   await send(
     `Sorry, I didn't quite catch that. 🍦 You can:\n\n` +
-      `🍨 Tell me a *category* (candies, scoops, tubs…) or a flavour\n` +
-      `➕ Add by number, e.g. *2 x 5, 34 x 3*\n` +
+      `🍦 Tell me what you'd like — like *2 vanilla*\n` +
+      `🍨 Or browse: say *menu*, a *category*, or *help me pick*\n` +
       `💬 Ask me *what's popular*, *under 50*, or *chocolate*\n` +
-      `🎡 Or try *surprise me* / *help me choose*\n` +
-      `✅ Then reply *CONFIRM* to place your order`
+      `✅ When you're done, just say *yes* to place your order`
   );
 }
 
@@ -578,10 +577,10 @@ function categoriesMessage(): string {
   }
   const lines = groups.map((g, i) => `${i + 1}. ${g.category} (${g.items.length})`);
   return (
-    `🍨 *What kind of ice cream situation are we creating today?*\n\n` +
+    `🍨 *What are we scooping today?*\n\n` +
     lines.join("\n") +
-    `\n\nReply a *category* name/number, or send *menu* for the full list.\n` +
-    `Or type: *surprise me* · *help me choose* · *track* · *human*`
+    `\n\n🍦 *Just tell me what you'd like* — like *2 vanilla* — and I'll add it up.\n` +
+    `Or tap a *category* above, or say *menu*, *help me pick*, or *track*.`
   );
 }
 
@@ -638,9 +637,9 @@ function categorySelection(lower: string): string | null {
   return (
     `🍦 *${g.category}*\n\n` +
     items.join("\n") +
-    `\n\nAdd by number` +
-    (first ? ` (e.g. *${first.item_number} x 2*)` : "") +
-    `, browse another category, or reply *CONFIRM* when you're done.`
+    `\n\nJust tell me what you'd like` +
+    (first ? ` — like *2 ${first.name.split(" ")[0].toLowerCase()}*` : "") +
+    ` — browse another category, or say *yes* when you're done.`
   );
 }
 
@@ -656,9 +655,9 @@ function cartText(cart: ReturnType<typeof getCart>): string {
     `🛒 *Your cart*\n` +
     lines.join("\n") +
     `\n────────────\n*Total: ${formatMoney(cartTotalPaise(cart))}*\n\n` +
-    `✅ Reply *CONFIRM* to place your order\n` +
-    `➕ Add more items any time\n` +
-    `🗑️ Reply *CANCEL* to clear the cart`
+    `✅ Say *yes* to place your order\n` +
+    `➕ Add more any time — like *2 vanilla*\n` +
+    `🗑️ Say *cancel* to clear the cart`
   );
 }
 
@@ -702,7 +701,7 @@ function menuMessages(): string[] {
 
   const header =
     `🍦 *${shopName()}* — Menu\n` +
-    `To order, reply with item numbers, e.g. *2 x 5, 34 x 3*\n`;
+    `To order, just tell me the flavour and how many — like *2 vanilla*.\n`;
 
   const chunks: string[] = [];
   let buf = header;

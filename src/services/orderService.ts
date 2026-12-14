@@ -99,17 +99,19 @@ function resolveProduct(ref: string | undefined, name: string) {
 export async function sendPaymentRequest(order: OrderWithItems): Promise<void> {
   const messenger = getMessenger();
   const summary = formatOrderSummary(order);
+  const amount = formatMoney(order.total_paise);
+  // Pay-at-counter pickups get the counter line AND a pay-now option, so there
+  // is always a QR/link in the chat right after confirmation.
+  const atCounter = order.payment_method === "pickup";
+  const payNowLead = atCounter
+    ? `🏪 Pay at the counter when you collect — cash, card or UPI all welcome.\n\n` +
+      `Prefer to pay now? Scan the QR or tap below 👇`
+    : `💳 Almost there! Pay *${amount}* to confirm your order 👇`;
+  const confirmLine = atCounter
+    ? `See you soon! 🍦`
+    : `We'll start preparing the moment your payment lands. 🍦`;
 
-  // Pay-at-store pickup — collected at the counter, no online link.
-  if (order.payment_method === "pickup") {
-    await messenger.sendText(
-      order.customer_wa_id,
-      `${summary}\n\n🏪 Pay at the counter when you collect — cash, card or UPI all welcome. See you soon! 🍦`
-    );
-    return;
-  }
-
-  // Razorpay payment link (preferred when configured) — gateway confirms payment.
+  // 1) Razorpay payment link (preferred when configured) — gateway confirms payment.
   if (settings.razorpayConfigured()) {
     const link = await createPaymentLink({
       amountPaise: order.total_paise,
@@ -122,45 +124,41 @@ export async function sendPaymentRequest(order: OrderWithItems): Promise<void> {
     if (link) {
       ordersRepo.setPaymentLink(order.id, link.short_url);
       const png = await QRCode.toBuffer(link.short_url, { width: 512, margin: 2 });
-      const caption =
-        `${summary}\n\n` +
-        `💳 Pay *${formatMoney(order.total_paise)}* securely — scan the QR or tap:\n${link.short_url}\n\n` +
-        `We'll confirm your order the moment payment is received. 🍦`;
+      const caption = `${summary}\n\n${payNowLead}\n${link.short_url}\n\n${confirmLine}`;
       await messenger.sendImage(order.customer_wa_id, png, caption);
-      logger.info({ orderId: order.id }, "Razorpay payment link sent");
+      logger.info({ orderId: order.id, atCounter }, "Razorpay payment link sent");
       return;
     }
     logger.warn({ orderId: order.id }, "Razorpay configured but link failed; falling back to UPI/sample");
   }
 
-  if (!settings.upiVpa()) {
-    // No real UPI configured yet — still send a (sample) QR image so the flow
-    // ends with a payment prompt. Swaps to the real QR once a VPA is set.
-    const png = await buildPlaceholderQrPng(`ORDER${order.id}`);
-    const caption =
-      `${summary}\n\n` +
-      `💳 *Sample payment QR* — Total *${formatMoney(order.total_paise)}*.\n` +
-      `Our live UPI QR will appear here once payment is set up; for now our team ` +
-      `will share payment details and confirm your order. 🍦`;
+  // 2) Real UPI QR (when a VPA is configured).
+  if (settings.upiVpa()) {
+    const { png } = await buildUpiQrPng({
+      amountPaise: order.total_paise,
+      note: `${settings.shopName()} order #${order.id}`,
+      reference: `ORDER${order.id}`,
+    });
+    const scanLine = atCounter
+      ? payNowLead
+      : `${payNowLead}\nScan with any UPI app (GPay, PhonePe, Paytm…).`;
+    const caption = `${summary}\n\n${scanLine}\n\n${confirmLine}`;
     await messenger.sendImage(order.customer_wa_id, png, caption);
-    logger.warn({ orderId: order.id }, "UPI not configured; sent sample QR image");
+    logger.info({ orderId: order.id, atCounter }, "UPI payment QR sent");
     return;
   }
 
-  const { png } = await buildUpiQrPng({
-    amountPaise: order.total_paise,
-    note: `${settings.shopName()} order #${order.id}`,
-    reference: `ORDER${order.id}`,
-  });
-
-  const caption =
-    `${summary}\n\n` +
-    `💳 Scan this QR with any UPI app (GPay, PhonePe, Paytm…) to pay ` +
-    `*${formatMoney(order.total_paise)}*.\n` +
-    `We'll start preparing as soon as your payment is confirmed. 🍦`;
-
+  // 3) No real UPI configured yet — still end with a (sample) QR so the flow
+  //    always shows a pay prompt. Swaps to the real QR once a VPA is set.
+  const png = await buildPlaceholderQrPng(`ORDER${order.id}`);
+  const caption = atCounter
+    ? `${summary}\n\n🏪 Pay at the counter when you collect — cash, card or UPI all welcome.\n\n` +
+      `(A pay-now QR will appear here once online payment is set up.) 🍦`
+    : `${summary}\n\n💳 *Sample payment QR* — Total *${amount}*.\n` +
+      `Our live UPI QR will appear here once payment is set up; for now our team ` +
+      `will share payment details and confirm your order. 🍦`;
   await messenger.sendImage(order.customer_wa_id, png, caption);
-  logger.info({ orderId: order.id }, "Payment QR sent to customer");
+  logger.warn({ orderId: order.id, atCounter }, "UPI not configured; sent sample QR image");
 }
 
 /**

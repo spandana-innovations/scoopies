@@ -278,15 +278,18 @@ function handleConfirm(
   lower: string
 ): CheckoutResult {
   if (YES_RE.test(lower) || /^(place order|go ahead|order now)$/i.test(lower)) {
+    const fulfilment = s.fulfilment ?? "pickup";
     const done: CheckoutDone = {
-      fulfilment: s.fulfilment ?? "pickup",
+      fulfilment,
       name: s.name,
       email: s.email,
       contactPhone: s.contactPhone,
       address: s.address ?? null,
       latitude: s.latitude ?? null,
       longitude: s.longitude ?? null,
-      paymentMethod: s.paymentMethod ?? null,
+      // Pickup defaults to pay-at-counter; the payment message still offers a
+      // pay-now QR/link. Delivery is paid online.
+      paymentMethod: s.paymentMethod ?? (fulfilment === "pickup" ? "pickup" : null),
     };
     sessions.delete(waId);
     // #8/#9 confirm → ask for payment (QR follows) → thank you.
@@ -312,10 +315,8 @@ function handleConfirm(
 function nextPendingStep(s: Session): Step {
   if (!s.name) return "name";
   if (!s.phoneConfirmed) return "phone";
-  if (!s.email && !s.emailAsked) return "email";
   if (!s.fulfilment) return "fulfilment";
   if (s.fulfilment === "delivery" && !s.addressResolved) return "address";
-  if (s.fulfilment === "pickup" && !s.payChosen) return "pay";
   return "confirm";
 }
 
