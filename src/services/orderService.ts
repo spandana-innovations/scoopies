@@ -16,7 +16,7 @@ import { upsertCustomer } from "../db/customers";
 import { getDeliveryStaff } from "../db/deliveryStaff";
 import QRCode from "qrcode";
 import { buildUpiQrPng, buildPlaceholderQrPng } from "../payments/upi";
-import { createPaymentLink } from "../payments/razorpay";
+import { createPaymentLink, createQrCode } from "../payments/razorpay";
 import { buildInvoicePdf, invoiceNumber } from "./invoice";
 import { getMessenger } from "../whatsapp/registry";
 import type { IncomingOrder } from "../whatsapp/types";
@@ -111,25 +111,52 @@ export async function sendPaymentRequest(order: OrderWithItems): Promise<void> {
     ? `See you soon! 🍦`
     : `We'll start preparing the moment your payment lands. 🍦`;
 
-  // 1) Razorpay payment link (preferred when configured) — gateway confirms payment.
+  // 1) Razorpay (preferred when configured) — send a REAL scannable UPI QR
+  //    (QR Codes API) together with a tappable Payment Link. Payment is only
+  //    ever confirmed by Razorpay's webhook, never by a screenshot.
   if (settings.razorpayConfigured()) {
-    const link = await createPaymentLink({
-      amountPaise: order.total_paise,
-      orderId: order.id,
-      description: `${settings.shopName()} order #${order.id}`,
-      customerName: order.customer_name,
-      customerPhone: order.contact_phone || order.customer_wa_id,
-      customerEmail: order.customer_email,
-    });
-    if (link) {
-      ordersRepo.setPaymentLink(order.id, link.short_url);
-      const png = await QRCode.toBuffer(link.short_url, { width: 512, margin: 2 });
-      const caption = `${summary}\n\n${payNowLead}\n${link.short_url}\n\n${confirmLine}`;
-      await messenger.sendImage(order.customer_wa_id, png, caption);
-      logger.info({ orderId: order.id, atCounter }, "Razorpay payment link sent");
+    const desc = `${settings.shopName()} order #${order.id}`;
+    const [link, qr] = await Promise.all([
+      createPaymentLink({
+        amountPaise: order.total_paise,
+        orderId: order.id,
+        description: desc,
+        customerName: order.customer_name,
+        customerPhone: order.contact_phone || order.customer_wa_id,
+        customerEmail: order.customer_email,
+      }),
+      createQrCode({
+        amountPaise: order.total_paise,
+        orderId: order.id,
+        description: desc,
+        customerName: order.customer_name,
+      }),
+    ]);
+
+    if (link || qr) {
+      if (link) ordersRepo.setPaymentLink(order.id, link.short_url);
+      // Prefer the real Razorpay UPI QR image; fall back to a QR of the link.
+      let png: Buffer | null = null;
+      if (qr?.image_url) png = await fetchImageBuffer(qr.image_url);
+      if (!png && link) png = await QRCode.toBuffer(link.short_url, { width: 512, margin: 2 });
+
+      const linkLine = link ? `👉 Tap to pay: ${link.short_url}\n` : "";
+      const scanLine = qr
+        ? `Scan the QR with any UPI app (GPay, PhonePe, Paytm…)`
+        : `Scan the QR or tap the link`;
+      const caption = atCounter
+        ? `${summary}\n\n${payNowLead}\n${linkLine}${scanLine}.\n\n${confirmLine}`
+        : `${summary}\n\n💳 Pay *${amount}* to confirm 👇\n${linkLine}${scanLine}.\n\n${confirmLine}`;
+
+      if (png) {
+        await messenger.sendImage(order.customer_wa_id, png, caption);
+      } else {
+        await messenger.sendText(order.customer_wa_id, `${summary}\n\n${payNowLead}\n${linkLine}${confirmLine}`);
+      }
+      logger.info({ orderId: order.id, atCounter, qr: !!qr, link: !!link }, "Razorpay QR + link sent");
       return;
     }
-    logger.warn({ orderId: order.id }, "Razorpay configured but link failed; falling back to UPI/sample");
+    logger.warn({ orderId: order.id }, "Razorpay configured but QR/link failed; falling back to UPI/sample");
   }
 
   // 2) Real UPI QR (when a VPA is configured) — send the QR *and* a tappable
@@ -316,6 +343,21 @@ function requireOrder(orderId: number): OrderWithItems {
   const order = ordersRepo.getOrderWithItems(orderId);
   if (!order) throw new Error(`Order #${orderId} not found`);
   return order;
+}
+
+/** Download a remote image (e.g. Razorpay's hosted QR PNG) into a Buffer. */
+async function fetchImageBuffer(url: string): Promise<Buffer | null> {
+  try {
+    const res = await fetch(url);
+    if (!res.ok) {
+      logger.warn({ url, status: res.status }, "Could not fetch QR image");
+      return null;
+    }
+    return Buffer.from(await res.arrayBuffer());
+  } catch (err) {
+    logger.warn({ err, url }, "QR image fetch errored");
+    return null;
+  }
 }
 
 /** A pay-at-counter pickup — payment is collected when the customer collects. */

@@ -65,6 +65,53 @@ export async function createPaymentLink(input: {
   }
 }
 
+export interface QrCode {
+  id: string;
+  image_url: string;
+}
+
+/**
+ * Create a real Razorpay UPI QR code for an order (QR Codes API). Unlike a QR
+ * of the payment-link URL, this one is scannable directly in any UPI app
+ * (GPay / PhonePe / Paytm) and pays the fixed amount; Razorpay fires a
+ * `qr_code.credited` webhook when it's paid. Single-use so it closes on payment.
+ * Returns null if not configured or on error.
+ */
+export async function createQrCode(input: {
+  amountPaise: number;
+  orderId: number;
+  description: string;
+  customerName?: string | null;
+}): Promise<QrCode | null> {
+  if (!settings.razorpayConfigured()) return null;
+  try {
+    const body = {
+      type: "upi_qr",
+      name: (input.customerName || `Order ${input.orderId}`).slice(0, 50),
+      usage: "single_use",
+      fixed_amount: true,
+      payment_amount: input.amountPaise,
+      description: input.description,
+      notes: { reference_id: `ORDER${input.orderId}` },
+    };
+    const res = await fetch(`${API}/payments/qr_codes`, {
+      method: "POST",
+      headers: { Authorization: authHeader(), "Content-Type": "application/json" },
+      body: JSON.stringify(body),
+    });
+    if (!res.ok) {
+      logger.error({ status: res.status, text: await res.text() }, "Razorpay QR code failed");
+      return null;
+    }
+    const json = (await res.json()) as { id: string; image_url: string };
+    if (!json.image_url) return null;
+    return { id: json.id, image_url: json.image_url };
+  } catch (err) {
+    logger.error({ err }, "Razorpay QR code request errored");
+    return null;
+  }
+}
+
 /** Verify the X-Razorpay-Signature header against the raw webhook body. */
 export function verifyWebhookSignature(rawBody: Buffer | string, signature: string | undefined): boolean {
   const secret = settings.razorpayWebhookSecret();
@@ -93,6 +140,13 @@ export function extractPaidOrder(payload: unknown): { orderId: number; paymentId
     if (event === "payment_link.paid") {
       const link = entities.payment_link?.entity as Record<string, unknown> | undefined;
       reference = link?.reference_id as string | undefined;
+      const pay = entities.payment?.entity as Record<string, unknown> | undefined;
+      paymentId = (pay?.id as string) ?? null;
+    } else if (event === "qr_code.credited") {
+      // Paid by scanning the Razorpay UPI QR.
+      const qr = entities.qr_code?.entity as Record<string, unknown> | undefined;
+      const notes = (qr?.notes ?? {}) as Record<string, string>;
+      reference = notes.reference_id;
       const pay = entities.payment?.entity as Record<string, unknown> | undefined;
       paymentId = (pay?.id as string) ?? null;
     } else if (event === "payment.captured" || event === "order.paid") {
