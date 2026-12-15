@@ -246,15 +246,15 @@ function handleEmail(s: Session, raw: string, lower: string): CheckoutResult {
 }
 
 function handleFulfilment(s: Session, lower: string): CheckoutResult {
-  if (/^(1|pickup|pick up|collect|self|store)/.test(lower)) {
+  if (/^(a|1|pickup|pick up|collect|self|store)/.test(lower)) {
     s.fulfilment = "pickup";
     return proceed(s, "🏪 Pickup it is.");
   }
-  if (/^(2|delivery|deliver|send|drop|home)/.test(lower)) {
+  if (/^(b|2|delivery|deliver|send|drop|home)/.test(lower)) {
     s.fulfilment = "delivery";
     return proceed(s, "🛵 We'll deliver it to you.");
   }
-  return { replies: [`Please reply *PICKUP* or *DELIVERY* so we know how to get it to you. 🙂`] };
+  return { replies: [`Please reply *A* for pickup or *B* for delivery. 🙂`] };
 }
 
 function handleAddress(s: Session, raw: string, lower: string): CheckoutResult {
@@ -352,10 +352,9 @@ function promptFor(s: Session): string {
       );
     case "fulfilment":
       return (
-        `How would you like to get your order?\n\n` +
-        `1️⃣ *PICKUP* — collect from our store (or send your own delivery person)\n` +
-        `2️⃣ *DELIVERY* — we'll bring it to you\n\n` +
-        `Reply *PICKUP* or *DELIVERY*.`
+        `How would you like to get your order? Reply a letter:\n\n` +
+        `🏪 *A* — Pickup (collect from our store)\n` +
+        `🛵 *B* — Delivery (we'll bring it to you)`
       );
     case "address":
       if (s.savedAddress || s.savedLat != null) {

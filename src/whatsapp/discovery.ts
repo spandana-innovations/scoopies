@@ -182,13 +182,13 @@ export function handleDiscoveryText(waId: string, input: string): DiscoveryResul
       if (type === "scoop" || type === "cup" || type === "cone") {
         s.step = "hc_family";
         (s as Session & { type?: string }).type = type;
-        return { replies: [`Nice. Flavour mood? *creamy*, *fruit*, *chocolate*, *nutty*, *classic*, or *surprise*.`] };
+        return { replies: [`Nice. What's the flavour mood? Reply a letter:\n\nA — 🥛 Creamy\nB — 🍓 Fruit\nC — 🍫 Chocolate\nD — 🥜 Nutty\nE — 🍦 Classic\nF — 🎲 Surprise me`] };
       }
       return listType(waId, type);
     }
     case "hc_family": {
       const type = (s as Session & { type?: string }).type || "scoop";
-      if (/surprise/.test(t)) {
+      if (/surprise/.test(t) || /^f$/.test(t)) {
         s.mode = "surprise";
         s.exclude = "none";
         return spinSingle(s);
@@ -287,9 +287,10 @@ function matchType(t: string): string | null {
 }
 
 function matchFamily(t: string): string {
-  if (/cream|milk|vanilla/.test(t)) return "creamy";
-  if (/fruit/.test(t)) return "fruit";
-  if (/choc/.test(t)) return "chocolate";
-  if (/nut/.test(t)) return "nutty";
+  // Letter shortcuts (A creamy, B fruit, C chocolate, D nutty, E classic).
+  if (/^a$/.test(t) || /cream|milk|vanilla/.test(t)) return "creamy";
+  if (/^b$/.test(t) || /fruit/.test(t)) return "fruit";
+  if (/^c$/.test(t) || /choc/.test(t)) return "chocolate";
+  if (/^d$/.test(t) || /nut/.test(t)) return "nutty";
   return "classic";
 }

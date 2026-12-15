@@ -36,7 +36,7 @@ import {
 } from "./discovery";
 import { getCustomer, touchCustomer, setProfilePic, setChatJid, customerOrders } from "../db/customers";
 import { STATUS_LABELS } from "../domain/types";
-import { ownerWhatsapp } from "../services/settings";
+import { ownerWhatsapp, whatsappNumber } from "../services/settings";
 import { getMessenger, setMessenger } from "./registry";
 import { setWaStatus, setRelink } from "./status";
 import type { Messenger } from "./types";
@@ -591,7 +591,8 @@ function categoriesMessage(): string {
     `🍨 *What are we scooping today?*\n\n` +
     lines.join("\n") +
     `\n\n🍦 *Just tell me what you'd like* — like *2 vanilla* — and I'll add it up.\n` +
-    `Or reply a *letter* to browse a category, or say *full* for the whole menu.`
+    `Or reply a *letter* to browse that category.\n\n` +
+    `More options: *full* (whole menu) · *help me pick* · *track* · *human*`
   );
 }
 
@@ -621,7 +622,10 @@ function trackOrderText(waId: string): string {
   return (
     `📦 Order #${active.id}: *${STATUS_LABELS[active.status]}*\n` +
     `Total ${formatMoney(active.total_paise)} · placed ${active.created_at}\n\n` +
-    `Need anything else? Send *menu*, or *human* to reach our team.`
+    `Need anything else? Reply *menu* to order more, or *human* to reach our team.` +
+    (active.payment_link_url && !active.paid_at
+      ? `\n💳 Pay now: ${active.payment_link_url}`
+      : "")
   );
 }
 
@@ -631,7 +635,11 @@ async function humanHandoff(
   waId: string,
   name: string | undefined
 ): Promise<void> {
-  await send(`You got it — I'm bringing in a human from our team. They'll reply right here shortly. 🍦`);
+  const shopNum = whatsappNumber();
+  await send(
+    `You got it — I'm bringing in a human from our team. They'll reply right here shortly. 🍦` +
+      (shopNum ? `\n\n📞 In a hurry? Tap to call us: tel:+${shopNum}` : "")
+  );
   const owner = ownerWhatsapp();
   if (!owner) return;
   const cart = getCart(waId);
