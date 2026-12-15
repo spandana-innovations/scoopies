@@ -206,3 +206,22 @@ test("deleting an in-progress order restores its stock; deleting a completed one
   deleteOrder(o2.id);
   assert.equal(getProductBySku("VAN")!.stock, afterSold, "sold stock not restored");
 });
+
+import { startCheckout, handleCheckoutText } from "../src/whatsapp/checkout";
+
+test("checkout accepts lettered fulfilment choice (A=pickup, B=delivery)", () => {
+  const van = getProductBySku("VAN")!;
+  const line = { productRef: van.sku, name: van.name, quantity: 1, unitPricePaise: van.price_paise };
+
+  startCheckout("919000000001", [line], { returning: false });
+  handleCheckoutText("919000000001", "Asha");        // name
+  handleCheckoutText("919000000001", "yes");          // confirm phone
+  const r = handleCheckoutText("919000000001", "A");  // A = pickup
+  assert.match(r.replies.join("\n"), /Pickup/);
+
+  startCheckout("919000000002", [line], { returning: false });
+  handleCheckoutText("919000000002", "Ravi");
+  handleCheckoutText("919000000002", "yes");
+  const d = handleCheckoutText("919000000002", "B");  // B = delivery
+  assert.match(d.replies.join("\n"), /deliver/i);
+});
