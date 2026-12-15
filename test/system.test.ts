@@ -140,6 +140,15 @@ test("bare 'N x Q' orders by item number (4 x 5 = 5 of item 4)", () => {
   const byName = parseTextCart("2 Vanilla");
   assert.equal(byName[0]?.name, "Vanilla");
   assert.equal(byName[0]?.quantity, 2);
+
+  // A BARE number is the item (customers type menu numbers): "1" → item 1 ×1,
+  // "1 3" → item 1 ×3. And a non-existent number must NOT fuzzy-match a name.
+  const bare = parseTextCart(`${van.item_number}`);
+  assert.equal(bare.length, 1);
+  assert.equal(bare[0].name, "Vanilla");
+  assert.equal(bare[0].quantity, 1);
+  assert.equal(parseTextCart(`${van.item_number} 3`)[0]?.quantity, 3);
+  assert.equal(parseTextCart("99999").length, 0, "unknown number matches nothing");
 });
 
 test("pay-at-counter pickup: packs before payment, settles at handover, no double stock hit", async () => {

@@ -119,13 +119,16 @@ export function parseTextCart(text: string): IncomingOrder["lines"] {
 function matchItemNumber(chunk: string): CartLine | null {
   const lower = chunk.toLowerCase();
 
-  // Prefixed form (quantity optional).
+  // Prefixed form (quantity optional): "item 12", "#12 x 2", "no. 7".
   const prefixed = lower.match(/^(?:item|itm|no\.?|#)\s*(\d+)\s*(?:[x*×]\s*(\d+))?$/);
-  // Bare "N x Q" form (separator + quantity required): first number is the
-  // item, second is how many. e.g. "4 x 5" = 5 units of item 4.
-  const bare = lower.match(/^(\d+)\s*[x*×]\s*(\d+)$/);
+  // Bare "N x Q": separator between the two numbers — "12 x 2", "12x2".
+  const bareX = lower.match(/^(\d+)\s*[x*×]\s*(\d+)$/);
+  // Bare number, with or without a plain-space quantity — "12" (qty 1),
+  // "12 2" (item 12 × 2). Customers read numbered menus and type just the
+  // number, so this must resolve to the item, never a category or a size.
+  const bareNum = lower.match(/^(\d+)(?:\s+(\d+))?$/);
 
-  const m = prefixed ?? bare;
+  const m = prefixed ?? bareX ?? bareNum;
   if (!m) return null;
 
   const itemNo = parseInt(m[1], 10);
@@ -164,6 +167,10 @@ function matchChunk(
     .replace(/\s+(\d+)\s*(?:pieces?|pcs|nos|qty|packs?)\.?$/, "")
     .trim();
   if (!namePart) return null;
+  // A bare number is an item-number lookup (handled upstream), never a name:
+  // guard against "12" fuzzy-matching a size like "125ml" or "1" matching "1L".
+  // Also ignore a single stray character, which would otherwise substring-match.
+  if (/^\d+$/.test(namePart) || namePart.length < 2) return null;
 
   // 1) Exact name, then a plain contains match.
   const exact = catalogue.find((p) => p.name.toLowerCase() === namePart);
