@@ -99,6 +99,18 @@ export function migrate(db: Database.Database): void {
       key   TEXT PRIMARY KEY,
       value TEXT NOT NULL
     );
+
+    -- Audit log for deleted orders: a JSON snapshot kept after the order row is
+    -- removed, so a deletion on the shared kiosk is never silently lost.
+    CREATE TABLE IF NOT EXISTS deleted_orders (
+      id          INTEGER PRIMARY KEY AUTOINCREMENT,
+      order_id    INTEGER NOT NULL,
+      snapshot    TEXT    NOT NULL,     -- JSON of the order + items at deletion
+      total_paise INTEGER NOT NULL DEFAULT 0,
+      customer    TEXT,                 -- name / number for quick display
+      deleted_by  TEXT,                 -- dashboard user who deleted it
+      deleted_at  TEXT    NOT NULL DEFAULT (datetime('now'))
+    );
   `);
 
   // Additive migrations for databases created before these columns existed

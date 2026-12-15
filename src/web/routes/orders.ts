@@ -13,21 +13,27 @@ import {
   orderCounts,
   searchOrders,
   setDelivery,
+  listDeletedOrders,
 } from "../../db/orders";
 import { getQuotes } from "../../delivery/service";
 import { listDeliveryStaff } from "../../db/deliveryStaff";
 import { conversation } from "../../db/messages";
 import { getCustomer } from "../../db/customers";
 import { parseTextCart } from "../../whatsapp/cartParser";
+import { listProducts, getProduct } from "../../db/products";
+import { formatMoney } from "../../utils/money";
 import {
   advanceStatus,
   assignDeliveryStaff,
   cancelOrder,
   deleteOrder,
+  updateOrderItems,
+  updateOrderCustomer,
   createOrderFromCart,
   markPaid,
   sendPaymentRequest,
   setFulfilment,
+  type EditItemSpec,
 } from "../../services/orderService";
 
 export const ordersRouter = Router();
@@ -147,6 +153,17 @@ ordersRouter.post("/orders/new", async (req, res) => {
 });
 
 // Order detail.
+/** Audit log of deleted orders. Registered before /orders/:id so "deleted" isn't read as an id. */
+ordersRouter.get("/orders/deleted", (req, res) => {
+  const flash = req.session.flash;
+  req.session.flash = undefined;
+  res.render("deleted-orders", {
+    title: "Deleted orders",
+    rows: listDeletedOrders(100),
+    flash,
+  });
+});
+
 ordersRouter.get("/orders/:id", (req, res) => {
   const order = getOrderWithItems(Number(req.params.id));
   if (!order) {
@@ -162,6 +179,8 @@ ordersRouter.get("/orders/:id", (req, res) => {
   const dq = req.session.deliveryQuotes;
   const deliveryQuotes = dq && dq.id === order.id ? dq.quotes : null;
   req.session.deliveryQuotes = undefined;
+  const editable =
+    order.status !== ORDER_STATUS.COMPLETED && order.status !== ORDER_STATUS.CANCELLED;
   res.render("order", {
     title: `Order #${order.id}`,
     order,
@@ -170,6 +189,8 @@ ordersRouter.get("/orders/:id", (req, res) => {
     deliveryStaff: listDeliveryStaff(),
     messages: conversation(order.customer_wa_id, 40),
     deliveryQuotes,
+    editable,
+    products: editable ? listProducts() : [],
     flash,
     FULFILMENT_TYPE,
     ORDER_STATUS,
@@ -269,11 +290,11 @@ ordersRouter.post("/orders/:id/cancel", async (req, res) => {
   });
 });
 
-/** Permanently delete an order (cannot be undone). Redirects to the list. */
+/** Permanently delete an order (snapshotted to the audit log first). */
 ordersRouter.post("/orders/:id/delete", (req, res) => {
   const id = Number(req.params.id);
   try {
-    deleteOrder(id);
+    deleteOrder(id, req.session.username ?? null);
     req.session.flash = { type: "success", message: `Order #${id} deleted.` };
   } catch (err) {
     logger.error({ err }, "Order delete failed");
@@ -281,6 +302,92 @@ ordersRouter.post("/orders/:id/delete", (req, res) => {
   }
   res.redirect("/orders");
 });
+
+/** Edit an order's line items (quantities, removals, additions). */
+ordersRouter.post("/orders/:id/items", (req, res) => {
+  const id = Number(req.params.id);
+  const order = getOrderWithItems(id);
+  if (!order) {
+    req.session.flash = { type: "error", message: "Order not found." };
+    res.redirect("/orders");
+    return;
+  }
+  try {
+    // Fields are posted as pid[]/qty[]/name[]/price[]; the qs body-parser
+    // (extended urlencoded) exposes them under the keys pid/qty/name/price.
+    const b = req.body as Record<string, string | string[]>;
+    const arr = (v: string | string[] | undefined): string[] =>
+      v === undefined ? [] : Array.isArray(v) ? v : [v];
+    const pids = arr(b.pid);
+    const qtys = arr(b.qty);
+    const names = arr(b.name);
+    const prices = arr(b.price);
+
+    const items: EditItemSpec[] = [];
+    for (let i = 0; i < qtys.length; i++) {
+      const quantity = parseInt(qtys[i], 10);
+      if (!Number.isFinite(quantity) || quantity <= 0) continue; // 0 = removed
+      const pid = pids[i] ? Number(pids[i]) : null;
+      items.push({
+        product_id: pid,
+        product_name: names[i] ?? `Item ${pid ?? ""}`.trim(),
+        unit_price_paise: parseInt(prices[i] ?? "0", 10) || 0,
+        quantity,
+      });
+    }
+
+    // Optional "add product" row.
+    const addPid = b["add_pid"] ? Number(b["add_pid"]) : null;
+    const addQty = b["add_qty"] ? parseInt(String(b["add_qty"]), 10) : 0;
+    if (addPid && addQty > 0) {
+      const p = getProduct(addPid);
+      if (p) {
+        items.push({
+          product_id: p.id,
+          product_name: p.name,
+          unit_price_paise: p.price_paise,
+          quantity: addQty,
+        });
+      }
+    }
+
+    const updated = updateOrderItems(id, items);
+    const pendingNote =
+      updated.status === ORDER_STATUS.PENDING_PAYMENT
+        ? " New total — tap “Re-send payment QR & link” so the customer pays the right amount."
+        : "";
+    req.session.flash = {
+      type: "success",
+      message: `Items updated — new total ${formatMoney(updated.total_paise)}.${pendingNote}`,
+    };
+  } catch (err) {
+    logger.error({ err }, "Order item edit failed");
+    req.session.flash = {
+      type: "error",
+      message: err instanceof Error ? err.message : "Couldn't update items.",
+    };
+  }
+  res.redirect(`/orders/${id}`);
+});
+
+/** Edit an order's customer name / phone / delivery address. */
+ordersRouter.post("/orders/:id/customer", (req, res) => {
+  const id = Number(req.params.id);
+  const b = req.body as Record<string, string>;
+  try {
+    updateOrderCustomer(id, {
+      name: b.customer_name !== undefined ? b.customer_name.trim() || null : undefined,
+      contactPhone: b.contact_phone !== undefined ? b.contact_phone.replace(/[^\d]/g, "") || null : undefined,
+      deliveryAddress: b.delivery_address !== undefined ? b.delivery_address.trim() || null : undefined,
+    });
+    req.session.flash = { type: "success", message: "Customer details updated." };
+  } catch (err) {
+    logger.error({ err }, "Order customer edit failed");
+    req.session.flash = { type: "error", message: "Couldn't update customer details." };
+  }
+  res.redirect(`/orders/${id}`);
+});
+
 
 /** Shared action runner: parses id, runs the action, sets a flash, redirects back. */
 async function runAction(

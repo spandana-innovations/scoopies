@@ -17,17 +17,58 @@
   <div class="detail-grid">
     <!-- Items -->
     <section class="panel">
-      <h2>Items</h2>
-      <table class="lines">
-        <% order.items.forEach(function(it) { %>
-          <tr>
-            <td class="q"><%= it.quantity %>×</td>
-            <td><%= it.product_name %><% if (it.product_id == null) { %> <span class="warn-inline">unmatched</span><% } %></td>
-            <td class="r"><%= formatMoney(it.line_total_paise) %></td>
-          </tr>
-        <% }) %>
-        <tr class="total"><td colspan="2">Total</td><td class="r"><%= formatMoney(order.total_paise) %></td></tr>
-      </table>
+      <div class="panel-head">
+        <h2>Items</h2>
+        <% if (editable) { %><button type="button" class="btn btn-sm" id="editItemsBtn" onclick="toggleItemEdit()">✏️ Edit items</button><% } %>
+      </div>
+
+      <!-- Read-only view -->
+      <div id="itemsView">
+        <table class="lines">
+          <% order.items.forEach(function(it) { %>
+            <tr>
+              <td class="q"><%= it.quantity %>×</td>
+              <td><%= it.product_name %><% if (it.product_id == null) { %> <span class="warn-inline">unmatched</span><% } %></td>
+              <td class="r"><%= formatMoney(it.line_total_paise) %></td>
+            </tr>
+          <% }) %>
+          <tr class="total"><td colspan="2">Total</td><td class="r"><%= formatMoney(order.total_paise) %></td></tr>
+        </table>
+      </div>
+
+      <!-- Editable form (hidden until "Edit items") -->
+      <% if (editable) { %>
+      <form method="post" action="/orders/<%= order.id %>/items" id="itemsForm" class="items-edit" style="display:none;">
+        <input type="hidden" name="_csrf" value="<%= csrfToken %>" />
+        <table class="lines items-edit-table">
+          <% order.items.forEach(function(it) { %>
+            <tr>
+              <td>
+                <input type="hidden" name="pid[]" value="<%= it.product_id != null ? it.product_id : '' %>" />
+                <input type="hidden" name="name[]" value="<%= it.product_name %>" />
+                <input type="hidden" name="price[]" value="<%= it.unit_price_paise %>" />
+                <%= it.product_name %>
+              </td>
+              <td class="r"><input type="number" name="qty[]" value="<%= it.quantity %>" min="0" class="w-xs" title="Set 0 to remove" /></td>
+            </tr>
+          <% }) %>
+        </table>
+        <div class="add-item-row">
+          <select name="add_pid" class="w-name">
+            <option value="">➕ Add a product…</option>
+            <% products.forEach(function(p){ if (p.is_active) { %>
+              <option value="<%= p.id %>"><%= p.item_number != null ? p.item_number + '. ' : '' %><%= p.name %> — <%= formatMoney(p.price_paise) %></option>
+            <% } }) %>
+          </select>
+          <input type="number" name="add_qty" value="1" min="0" class="w-xs" title="Quantity to add" />
+        </div>
+        <p class="hint">Set a line's quantity to <strong>0</strong> to remove it. Pick a product above to add one.</p>
+        <div class="btn-row">
+          <button class="btn btn-sm btn-primary">💾 Save items</button>
+          <button type="button" class="btn btn-sm" onclick="toggleItemEdit()">Cancel</button>
+        </div>
+      </form>
+      <% } %>
       <% if (order.note) { %><p class="note">Note: <%= order.note %></p><% } %>
       <p class="meta-line">
         <span class="muted">Created <%= order.created_at %></span>
@@ -41,30 +82,49 @@
 
     <!-- Customer (compact) -->
     <section class="panel">
-      <h2>Customer</h2>
-      <div class="cust-head">
-        <% if (customer && customer.profile_pic_url) { %>
-          <img class="avatar" src="<%= customer.profile_pic_url %>" alt="" />
-        <% } else { %>
-          <div class="avatar avatar-fallback"><%= (order.customer_name || order.customer_wa_id || '?').trim().charAt(0).toUpperCase() %></div>
+      <div class="panel-head">
+        <h2>Customer</h2>
+        <button type="button" class="btn btn-sm" id="editCustBtn" onclick="toggleCustEdit()">✏️ Edit</button>
+      </div>
+
+      <!-- Read-only view -->
+      <div id="custView">
+        <div class="cust-head">
+          <% if (customer && customer.profile_pic_url) { %>
+            <img class="avatar" src="<%= customer.profile_pic_url %>" alt="" />
+          <% } else { %>
+            <div class="avatar avatar-fallback"><%= (order.customer_name || order.customer_wa_id || '?').trim().charAt(0).toUpperCase() %></div>
+          <% } %>
+          <div>
+            <strong><%= order.customer_name || '—' %></strong><br />
+            <span class="muted"><%= order.customer_wa_id %><% if (order.contact_phone) { %> · ☎️ <%= order.contact_phone %><% } %></span>
+            <% if (order.customer_email) { %><br /><span class="muted">📧 <%= order.customer_email %></span><% } %>
+          </div>
+        </div>
+        <% if (order.delivery_address) { %>
+          <% if (/^https?:\/\//.test(order.delivery_address)) { %>
+            <p>📍 <a href="<%= order.delivery_address %>" target="_blank" rel="noopener">Delivery location (Maps)</a></p>
+          <% } else { %><p>🏠 <%= order.delivery_address %></p><% } %>
+        <% } else if (order.latitude) { %>
+          <p>📍 <a href="https://maps.google.com/?q=<%= order.latitude %>,<%= order.longitude %>" target="_blank" rel="noopener">Location (Maps)</a></p>
         <% } %>
-        <div>
-          <strong><%= order.customer_name || '—' %></strong><br />
-          <span class="muted"><%= order.customer_wa_id %><% if (order.contact_phone) { %> · ☎️ <%= order.contact_phone %><% } %></span>
-          <% if (order.customer_email) { %><br /><span class="muted">📧 <%= order.customer_email %></span><% } %>
+        <div class="btn-row">
+          <a class="btn btn-sm" href="tel:+<%= order.customer_wa_id %>">📞 Call</a>
+          <a class="btn btn-sm" href="/customers/<%= order.customer_wa_id %>">👤 Profile</a>
         </div>
       </div>
-      <% if (order.delivery_address) { %>
-        <% if (/^https?:\/\//.test(order.delivery_address)) { %>
-          <p>📍 <a href="<%= order.delivery_address %>" target="_blank" rel="noopener">Delivery location (Maps)</a></p>
-        <% } else { %><p>🏠 <%= order.delivery_address %></p><% } %>
-      <% } else if (order.latitude) { %>
-        <p>📍 <a href="https://maps.google.com/?q=<%= order.latitude %>,<%= order.longitude %>" target="_blank" rel="noopener">Location (Maps)</a></p>
-      <% } %>
-      <div class="btn-row">
-        <a class="btn btn-sm" href="tel:+<%= order.customer_wa_id %>">📞 Call</a>
-        <a class="btn btn-sm" href="/customers/<%= order.customer_wa_id %>">👤 Profile</a>
-      </div>
+
+      <!-- Edit form -->
+      <form method="post" action="/orders/<%= order.id %>/customer" id="custForm" class="stack" style="display:none;">
+        <input type="hidden" name="_csrf" value="<%= csrfToken %>" />
+        <label>Name<input name="customer_name" value="<%= order.customer_name || '' %>" /></label>
+        <label>Contact phone<input name="contact_phone" value="<%= order.contact_phone || '' %>" placeholder="10-digit mobile" /></label>
+        <label>Delivery address<textarea name="delivery_address" rows="2"><%= (order.delivery_address && !/^https?:\/\//.test(order.delivery_address)) ? order.delivery_address : '' %></textarea></label>
+        <div class="btn-row">
+          <button class="btn btn-sm btn-primary">💾 Save</button>
+          <button type="button" class="btn btn-sm" onclick="toggleCustEdit()">Cancel</button>
+        </div>
+      </form>
     </section>
   </div>
 
@@ -198,6 +258,21 @@
   <% } %>
 </main>
 <script>
+  function toggleItemEdit() {
+    var v = document.getElementById('itemsView'), f = document.getElementById('itemsForm');
+    if (!f) return;
+    var show = f.style.display === 'none';
+    f.style.display = show ? '' : 'none';
+    v.style.display = show ? 'none' : '';
+  }
+  function toggleCustEdit() {
+    var v = document.getElementById('custView'), f = document.getElementById('custForm');
+    if (!f) return;
+    var show = f.style.display === 'none';
+    f.style.display = show ? '' : 'none';
+    v.style.display = show ? 'none' : '';
+  }
+
   // Kiosk-safe confirmation: two taps instead of window.confirm() (which many
   // kiosk browsers suppress). First tap arms the button and shows the warning
   // inline; second tap (or the explicit Confirm) submits.

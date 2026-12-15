@@ -14,7 +14,9 @@ import {
   advanceStatus,
   cancelOrder,
   deleteOrder,
+  updateOrderItems,
 } from "../src/services/orderService";
+import { listDeletedOrders } from "../src/db/orders";
 
 // Seed a small catalogue once for the DB-backed tests.
 createProduct({ sku: "VAN", name: "Vanilla", price_paise: 6000, stock: 30 });
@@ -251,4 +253,41 @@ test("phone detection: 91-prefixed 10-digit mobile accepted; @lid asks plainly",
   assert.doesNotMatch(afterName.replies.join("\n"), /\+219874563210987/, "never shows the @lid id");
   const ok = handleCheckoutText("219874563210987", "9845012345"); // give a real mobile
   assert.match(ok.replies.join("\n"), /reach you on that number|how would you/i);
+});
+
+test("editing items on a committed order reconciles stock and re-totals", async () => {
+  const vanBefore = getProductBySku("VAN")!.stock;
+  const chocBefore = getProductBySku("CHOC")!.stock;
+  const van = getProductBySku("VAN")!, choc = getProductBySku("CHOC")!;
+
+  // Create + pay (commits stock): 2 Vanilla.
+  const o = await createOrderFromCart({ customerWaId: "971111111111", lines: parseTextCart("2 Vanilla") });
+  await markPaid(o.id);
+  assert.equal(getProductBySku("VAN")!.stock, vanBefore - 2);
+
+  // Edit → 3 Vanilla + 1 Chocolate. Stock: Vanilla -1 more, Chocolate -1.
+  const updated = updateOrderItems(o.id, [
+    { product_id: van.id, product_name: van.name, unit_price_paise: van.price_paise, quantity: 3 },
+    { product_id: choc.id, product_name: choc.name, unit_price_paise: choc.price_paise, quantity: 1 },
+  ]);
+  assert.equal(updated.total_paise, 3 * van.price_paise + 1 * choc.price_paise);
+  assert.equal(getProductBySku("VAN")!.stock, vanBefore - 3, "vanilla reduced by 1 more");
+  assert.equal(getProductBySku("CHOC")!.stock, chocBefore - 1, "chocolate deducted");
+
+  // Remove chocolate (qty 0) → its stock returns.
+  updateOrderItems(o.id, [
+    { product_id: van.id, product_name: van.name, unit_price_paise: van.price_paise, quantity: 3 },
+    { product_id: choc.id, product_name: choc.name, unit_price_paise: choc.price_paise, quantity: 0 },
+  ]);
+  assert.equal(getProductBySku("CHOC")!.stock, chocBefore, "chocolate restored on removal");
+});
+
+test("deleting an order writes an audit row", async () => {
+  const o = await createOrderFromCart({ customerWaId: "972222222222", customerName: "Audit Test", lines: parseTextCart("1 Vanilla") });
+  const before = listDeletedOrders(100).length;
+  deleteOrder(o.id, "tester");
+  const rows = listDeletedOrders(100);
+  assert.equal(rows.length, before + 1);
+  assert.equal(rows[0].order_id, o.id);
+  assert.equal(rows[0].deleted_by, "tester");
 });

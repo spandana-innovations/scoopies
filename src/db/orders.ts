@@ -118,6 +118,103 @@ export function deleteOrderRow(id: number): void {
   tx();
 }
 
+/** Replace an order's line items and recompute its total. Used by order editing. */
+export function setOrderItems(
+  id: number,
+  items: {
+    product_id: number | null;
+    product_name: string;
+    unit_price_paise: number;
+    quantity: number;
+  }[]
+): void {
+  const db = getDb();
+  const insertItem = db.prepare(
+    `INSERT INTO order_items
+       (order_id, product_id, product_name, unit_price_paise, quantity, line_total_paise)
+     VALUES (@order_id, @product_id, @product_name, @unit_price_paise, @quantity, @line_total_paise)`
+  );
+  const tx = db.transaction(() => {
+    db.prepare("DELETE FROM order_items WHERE order_id = ?").run(id);
+    let total = 0;
+    for (const it of items) {
+      if (it.quantity <= 0) continue;
+      const lineTotal = it.unit_price_paise * it.quantity;
+      total += lineTotal;
+      insertItem.run({
+        order_id: id,
+        product_id: it.product_id,
+        product_name: it.product_name,
+        unit_price_paise: it.unit_price_paise,
+        quantity: it.quantity,
+        line_total_paise: lineTotal,
+      });
+    }
+    db.prepare(
+      "UPDATE orders SET total_paise = ?, updated_at = datetime('now') WHERE id = ?"
+    ).run(total, id);
+  });
+  tx();
+}
+
+/** Update an order's customer-facing contact details. */
+export function updateOrderCustomer(
+  id: number,
+  fields: { name?: string | null; contactPhone?: string | null; deliveryAddress?: string | null }
+): void {
+  getDb()
+    .prepare(
+      `UPDATE orders SET
+         customer_name  = COALESCE(@name, customer_name),
+         contact_phone  = COALESCE(@phone, contact_phone),
+         delivery_address = COALESCE(@addr, delivery_address),
+         updated_at = datetime('now')
+       WHERE id = @id`
+    )
+    .run({
+      id,
+      name: fields.name ?? null,
+      phone: fields.contactPhone ?? null,
+      addr: fields.deliveryAddress ?? null,
+    });
+}
+
+/** Record a deleted order in the audit log (call before deleteOrderRow). */
+export function recordDeletedOrder(
+  order: OrderWithItems,
+  deletedBy: string | null
+): void {
+  getDb()
+    .prepare(
+      `INSERT INTO deleted_orders (order_id, snapshot, total_paise, customer, deleted_by)
+       VALUES (@order_id, @snapshot, @total, @customer, @by)`
+    )
+    .run({
+      order_id: order.id,
+      snapshot: JSON.stringify(order),
+      total: order.total_paise,
+      customer: order.customer_name || order.customer_wa_id,
+      by: deletedBy,
+    });
+}
+
+export interface DeletedOrderRow {
+  id: number;
+  order_id: number;
+  snapshot: string;
+  total_paise: number;
+  customer: string | null;
+  deleted_by: string | null;
+  deleted_at: string;
+}
+
+/** List audit rows for deleted orders (most recent first). */
+export function listDeletedOrders(limit = 100): DeletedOrderRow[] {
+  return getDb()
+    .prepare("SELECT * FROM deleted_orders ORDER BY id DESC LIMIT ?")
+    .all(limit) as DeletedOrderRow[];
+}
+
 export function recordPayment(
   id: number,
   opts: { method?: string | null; ref?: string | null; invoiceNo?: string | null }

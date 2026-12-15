@@ -1,0 +1,39 @@
+<%- include('partials/head') %>
+<%- include('partials/nav') %>
+<main class="container">
+  <a class="back" href="/orders">← All orders</a>
+  <div class="page-head">
+    <div>
+      <div class="eyebrow">Audit</div>
+      <h1>Deleted orders</h1>
+      <p class="sub">A record of every order removed from the dashboard. Newest first.</p>
+    </div>
+  </div>
+  <%- include('partials/flash') %>
+
+  <% if (!rows || rows.length === 0) { %>
+    <section class="panel"><p class="empty">No orders have been deleted.</p></section>
+  <% } else { %>
+    <section class="panel">
+      <div class="table-scroll">
+        <table class="grid-table">
+          <thead>
+            <tr><th>Order</th><th>Customer</th><th>Total</th><th>Deleted by</th><th>When</th></tr>
+          </thead>
+          <tbody>
+            <% rows.forEach(function(r){ %>
+              <tr>
+                <td>#<%= r.order_id %></td>
+                <td><%= r.customer || '—' %></td>
+                <td><%= formatMoney(r.total_paise) %></td>
+                <td><%= r.deleted_by || '—' %></td>
+                <td class="muted"><%= r.deleted_at %></td>
+              </tr>
+            <% }) %>
+          </tbody>
+        </table>
+      </div>
+    </section>
+  <% } %>
+</main>
+<%- include('partials/foot') %>
