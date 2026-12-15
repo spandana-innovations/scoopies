@@ -659,15 +659,12 @@ function categorySelection(lower: string): string | null {
   const groups = listProductGroups();
   if (groups.length === 0) return null;
   let g = groups.find((x) => x.category.toLowerCase() === lower);
-  // A single letter picks a category by position (A → 1st, B → 2nd, …).
+  // Categories are chosen by LETTER (A → 1st, B → 2nd, …). Bare numbers are
+  // deliberately NOT categories — they're item numbers, so "12" adds item 12
+  // rather than opening category 12.
   if (!g && /^[a-z]$/.test(lower)) {
     const idx = lower.charCodeAt(0) - 97;
     if (idx >= 0 && idx < groups.length) g = groups[idx];
-  }
-  // A bare number still works too.
-  if (!g) {
-    const n = parseInt(lower, 10);
-    if (String(n) === lower && n >= 1 && n <= groups.length) g = groups[n - 1];
   }
   if (!g) return null;
   const items = g.items.map(
