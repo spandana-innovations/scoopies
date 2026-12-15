@@ -47,10 +47,35 @@ export interface CheckoutResult {
 const sessions = new Map<string, Session>();
 const EMAIL_RE = /[a-zA-Z0-9._%+\-]+@[a-zA-Z0-9.\-]+\.[a-zA-Z]{2,}/;
 
-/** We serve India only — treat 91XXXXXXXXXX or a bare 10-digit mobile as local. */
+/**
+ * True for a valid Indian mobile: a bare 10-digit number starting 6–9
+ * (e.g. 9145012345), the same with a 91 country code (919145012345), or a
+ * leading 0 (09145012345). The old version wrongly rejected 10-digit mobiles
+ * that happened to start with the digits "91".
+ */
 function isIndianNumber(n: string): boolean {
   const d = n.replace(/\D/g, "");
-  return d.startsWith("91") ? d.length === 12 : d.length === 10;
+  if (d.length === 10) return /^[6-9]/.test(d);
+  if (d.length === 12 && d.startsWith("91")) return /^91[6-9]/.test(d);
+  if (d.length === 11 && d.startsWith("0")) return /^0[6-9]/.test(d);
+  return false;
+}
+
+/**
+ * Whether waId is actually a phone number we can show/use. WhatsApp privacy
+ * "@lid" chats give a long opaque id (15–16 digits) instead of the phone, so
+ * we must not display it as "+<number>" or treat it as a foreign number.
+ */
+function looksLikePhone(waId: string): boolean {
+  const d = waId.replace(/\D/g, "");
+  return d.length >= 10 && d.length <= 13;
+}
+
+/** The phone to show the customer: their entered contact, else their WA number if it's a real one. */
+function displayPhone(s: Session): string {
+  if (s.contactPhone) return `+${s.contactPhone}`;
+  if (looksLikePhone(s.waId)) return `+${s.waId}`;
+  return "the number you share";
 }
 const YES_RE = /^(yes|y|yep|yeah|correct|right|sure|ok|okay|confirm|all good|good|👍|✅)$/i;
 const SKIP_RE = /^(skip|no|nope|later|na|n\/?a|not now|no thanks)$/i;
@@ -200,8 +225,11 @@ function handleName(s: Session, raw: string): CheckoutResult {
 function handlePhone(s: Session, raw: string, lower: string): CheckoutResult {
   const digits = raw.replace(/[^\d]/g, "");
 
-  // #20 Foreign number: we serve India only — insist on a local contact number.
-  if (!isIndianNumber(s.waId) && !s.contactPhone) {
+  // We don't have a usable Indian number yet when: the chat is a privacy @lid
+  // (waId isn't a phone), or the WA number is genuinely foreign. In both cases
+  // ask for an Indian mobile and accept it — never show the opaque @lid id.
+  const haveIndianWa = looksLikePhone(s.waId) && isIndianNumber(s.waId);
+  if (!haveIndianWa && !s.contactPhone) {
     if (isIndianNumber(digits)) {
       s.contactPhone = digits;
       s.phoneConfirmed = true;
@@ -209,24 +237,24 @@ function handlePhone(s: Session, raw: string, lower: string): CheckoutResult {
     }
     return {
       replies: [
-        `We currently deliver within India 🇮🇳. Please share a valid *Indian mobile number* ` +
-          `(10 digits, or starting with +91) so our team can reach you.`,
+        `Could you share your *10-digit mobile number* so our team can reach you about this order? 📱`,
       ],
     };
   }
 
+  // We have their Indian WA number: confirm it, or accept a different one.
   if (YES_RE.test(lower)) {
     s.phoneConfirmed = true;
     return proceed(s, "Perfect. 👍");
   }
-  if (digits.length >= 10) {
+  if (isIndianNumber(digits)) {
     s.contactPhone = digits;
     s.phoneConfirmed = true;
     return proceed(s, "Got it — I'll use that number to reach you. 👍");
   }
   return {
     replies: [
-      `Just reply *YES* to confirm *+${s.waId}*, or send a different contact number.`,
+      `Just reply *YES* to confirm *${displayPhone(s)}*, or send a valid 10-digit mobile number.`,
     ],
   };
 }
@@ -333,16 +361,14 @@ function promptFor(s: Session): string {
       // #2
       return `First up — I don't have your name yet. What should I call you? 😊`;
     case "phone":
-      // #20 foreign number → ask for a local one; #3 otherwise confirm this one.
-      if (!isIndianNumber(s.waId) && !s.contactPhone) {
-        return (
-          `We currently deliver within India 🇮🇳. Could you share a *local Indian mobile number* ` +
-          `we can reach you on for this order?`
-        );
+      // Privacy @lid chat or a foreign WA number → ask for an Indian mobile
+      // plainly; otherwise confirm the number we already have.
+      if (!(looksLikePhone(s.waId) && isIndianNumber(s.waId)) && !s.contactPhone) {
+        return `What's the best *10-digit mobile number* to reach you on for this order? 📱`;
       }
       return (
-        `Quick check — is *+${s.waId}* the best number to reach you on?\n` +
-        `Reply *YES*, or send a different contact number.`
+        `Quick check — is *${displayPhone(s)}* the best number to reach you on?\n` +
+        `Reply *YES*, or send a different mobile number.`
       );
     case "email":
       // #4
@@ -386,7 +412,7 @@ function reviewPrompt(s: Session): string {
   return (
     `Here's what I have for you:\n\n` +
     `👤 ${s.name || "—"}\n` +
-    `📞 +${s.contactPhone || s.waId}\n` +
+    `📞 ${displayPhone(s)}\n` +
     `📧 ${s.email || "not set"}\n\n` +
     `All still correct? Reply *YES*, or update any of them — ` +
     `e.g. *name: Priya*, *email: priya@email.com*, *phone: 98450 00000*.`
@@ -410,7 +436,7 @@ function confirmPrompt(s: Session): string {
     `📋 *Please confirm your order*\n\n` +
     `${items}\n────────────\n*Total: ${formatMoney(total)}*\n\n` +
     `${fulfil}\n\n` +
-    `👤 ${s.name || "—"}\n📞 +${s.contactPhone || s.waId}\n📧 ${s.email || "not set"}\n\n` +
+    `👤 ${s.name || "—"}\n📞 ${displayPhone(s)}\n📧 ${s.email || "not set"}\n\n` +
     `Reply *YES* to place the order.\n` +
     `To change: *name: Your Name*, *email: you@email.com*, or *phone: 98450 00000*.`
   );
