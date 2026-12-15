@@ -365,7 +365,7 @@ async function fetchImageBuffer(url: string): Promise<Buffer | null> {
  * order was completed (genuinely sold) or already cancelled (stock already
  * restored). This cannot be undone.
  */
-export function deleteOrder(orderId: number): void {
+export function deleteOrder(orderId: number, deletedBy?: string | null): void {
   const order = ordersRepo.getOrderWithItems(orderId);
   if (!order) return;
   const restock =
@@ -379,8 +379,65 @@ export function deleteOrder(orderId: number): void {
       }
     }
   }
+  // Snapshot to the audit log before the row is gone.
+  ordersRepo.recordDeletedOrder(order, deletedBy ?? null);
   ordersRepo.deleteOrderRow(orderId);
-  logger.info({ orderId, restocked: restock }, "Order deleted");
+  logger.info({ orderId, restocked: restock, deletedBy }, "Order deleted");
+}
+
+export interface EditItemSpec {
+  product_id: number | null;
+  product_name: string;
+  unit_price_paise: number;
+  quantity: number;
+}
+
+/**
+ * Replace an order's line items and recompute its total. Blocked once the order
+ * is completed or cancelled. If stock was already committed (paid / preparing),
+ * inventory is reconciled by the per-product delta so counts stay correct.
+ */
+export function updateOrderItems(orderId: number, items: EditItemSpec[]): OrderWithItems {
+  const order = requireOrder(orderId);
+  if (order.status === ORDER_STATUS.COMPLETED || order.status === ORDER_STATUS.CANCELLED) {
+    throw new Error(`Can't edit items on a ${STATUS_LABELS[order.status]} order.`);
+  }
+  const clean = items.filter((it) => it.quantity > 0);
+  if (clean.length === 0) {
+    throw new Error("An order must have at least one item. Cancel or delete it instead.");
+  }
+
+  // Reconcile stock only if it was already committed for this order.
+  if (order.stock_committed_at != null) {
+    const oldQty = new Map<number, number>();
+    for (const it of order.items) {
+      if (it.product_id != null) oldQty.set(it.product_id, (oldQty.get(it.product_id) ?? 0) + it.quantity);
+    }
+    const newQty = new Map<number, number>();
+    for (const it of clean) {
+      if (it.product_id != null) newQty.set(it.product_id, (newQty.get(it.product_id) ?? 0) + it.quantity);
+    }
+    const pids = new Set<number>([...oldQty.keys(), ...newQty.keys()]);
+    for (const pid of pids) {
+      // Positive delta means more units are now reserved → deduct that many.
+      const delta = (newQty.get(pid) ?? 0) - (oldQty.get(pid) ?? 0);
+      if (delta !== 0) productsRepo.adjustStock(pid, -delta);
+    }
+  }
+
+  ordersRepo.setOrderItems(orderId, clean);
+  logger.info({ orderId, lines: clean.length }, "Order items updated");
+  return requireOrder(orderId);
+}
+
+/** Update an order's customer name / contact phone / delivery address. */
+export function updateOrderCustomer(
+  orderId: number,
+  fields: { name?: string | null; contactPhone?: string | null; deliveryAddress?: string | null }
+): OrderWithItems {
+  requireOrder(orderId);
+  ordersRepo.updateOrderCustomer(orderId, fields);
+  return requireOrder(orderId);
 }
 
 /** A pay-at-counter pickup — payment is collected when the customer collects. */

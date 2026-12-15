@@ -154,6 +154,9 @@ h2 { font-family: var(--font-head); font-weight: 600; font-size: 1.12rem; margin
 .btn-danger:hover { background: var(--danger); color: #fff; }
 .btn-danger.armed { background: var(--danger); color: #fff; animation: armed-pulse .9s ease-in-out infinite; }
 @keyframes armed-pulse { 0%,100% { box-shadow: 0 0 0 0 rgba(214,75,99,.5); } 50% { box-shadow: 0 0 0 5px rgba(214,75,99,0); } }
+.items-edit-table td { padding: .35rem .3rem; }
+.add-item-row { display: flex; gap: .5rem; align-items: center; margin: .6rem 0 .2rem; }
+.add-item-row .w-name { flex: 1; min-width: 0; }
 .btn-ghost { background: rgba(255,255,255,.35); border-color: transparent; color: #5c2a43; }
 .btn-ghost:hover { background: #fff; }
 .btn-block { width: 100%; }
