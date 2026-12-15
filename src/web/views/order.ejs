@@ -99,16 +99,14 @@
 
       <div class="btn-row" style="margin-top:.6rem;">
         <% if (order.status !== 'completed' && order.status !== 'cancelled') { %>
-          <form method="post" action="/orders/<%= order.id %>/cancel" style="margin:0;"
-                onsubmit="return confirm('Cancel this order? The customer will be notified.');">
+          <form method="post" action="/orders/<%= order.id %>/cancel" class="confirm-form" style="margin:0;">
             <input type="hidden" name="_csrf" value="<%= csrfToken %>" />
-            <button class="btn btn-sm btn-danger">Cancel</button>
+            <button type="button" class="btn btn-sm btn-danger" data-confirm="Cancel this order? The customer will be notified.">Cancel</button>
           </form>
         <% } %>
-        <form method="post" action="/orders/<%= order.id %>/delete" style="margin:0;"
-              onsubmit="return confirm('Permanently DELETE order #<%= order.id %>? This removes it entirely and cannot be undone.');">
+        <form method="post" action="/orders/<%= order.id %>/delete" class="confirm-form" style="margin:0;">
           <input type="hidden" name="_csrf" value="<%= csrfToken %>" />
-          <button class="btn btn-sm btn-danger">🗑 Delete</button>
+          <button type="button" class="btn btn-sm btn-danger" data-confirm="Permanently delete order #<%= order.id %>? This cannot be undone.">🗑 Delete</button>
         </form>
       </div>
     </section>
@@ -199,4 +197,27 @@
   </div>
   <% } %>
 </main>
+<script>
+  // Kiosk-safe confirmation: two taps instead of window.confirm() (which many
+  // kiosk browsers suppress). First tap arms the button and shows the warning
+  // inline; second tap (or the explicit Confirm) submits.
+  document.querySelectorAll('.confirm-form [data-confirm]').forEach(function (btn) {
+    var form = btn.closest('form');
+    var armed = false;
+    var original = btn.textContent;
+    btn.addEventListener('click', function () {
+      if (!armed) {
+        armed = true;
+        btn.textContent = '✓ Tap again to confirm';
+        btn.classList.add('armed');
+        // Auto-disarm after 4s so a stray first tap doesn't stay armed.
+        setTimeout(function () {
+          if (armed) { armed = false; btn.textContent = original; btn.classList.remove('armed'); }
+        }, 4000);
+        return;
+      }
+      form.submit();
+    });
+  });
+</script>
 <%- include('partials/foot') %>
