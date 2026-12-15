@@ -234,3 +234,21 @@ test("checkout accepts lettered fulfilment choice (A=pickup, B=delivery)", () =>
   const d = handleCheckoutText("919000000002", "B");  // B = delivery
   assert.match(d.replies.join("\n"), /deliver/i);
 });
+
+test("phone detection: 91-prefixed 10-digit mobile accepted; @lid asks plainly", () => {
+  const van = getProductBySku("VAN")!;
+  const line = { productRef: van.sku, name: van.name, quantity: 1, unitPricePaise: van.price_paise };
+
+  // 10-digit mobile starting '91' (was wrongly rejected before).
+  startCheckout("9145012345", [line], { returning: false });
+  handleCheckoutText("9145012345", "Asha");
+  const r = handleCheckoutText("9145012345", "yes"); // confirm their number
+  assert.match(r.replies.join("\n"), /Perfect|Pickup|Delivery|how would you/i);
+
+  // Privacy @lid (long opaque id): must ask for a mobile, not show "+<id>".
+  startCheckout("219874563210987", [line], { returning: false });
+  const afterName = handleCheckoutText("219874563210987", "Ravi");
+  assert.doesNotMatch(afterName.replies.join("\n"), /\+219874563210987/, "never shows the @lid id");
+  const ok = handleCheckoutText("219874563210987", "9845012345"); // give a real mobile
+  assert.match(ok.replies.join("\n"), /reach you on that number|how would you/i);
+});
