@@ -31,6 +31,13 @@ export function listProductGroups(includeInactive = false): ProductGroup[] {
   return groups;
 }
 
+/** Active products with fewer than `threshold` in stock, lowest first. */
+export function listLowStock(threshold: number): Product[] {
+  return getDb()
+    .prepare(`SELECT * FROM products WHERE is_active = 1 AND stock < ? ORDER BY stock, ${MENU_ORDER}`)
+    .all(threshold) as Product[];
+}
+
 export function getProduct(id: number): Product | undefined {
   return getDb().prepare("SELECT * FROM products WHERE id = ?").get(id) as
     | Product

@@ -35,7 +35,7 @@
       </h2>
       <div class="cat-body plist">
         <% group.items.forEach(function(p) { %>
-          <div class="prow <%= p.is_active ? '' : 'prow-off' %>">
+          <div id="p-<%= p.id %>" class="prow <%= p.is_active ? '' : 'prow-off' %>">
 
             <!-- Photo (click to view / replace) -->
             <div class="prow-photo">
@@ -81,7 +81,7 @@
 
             <!-- Stock + restock -->
             <div class="prow-stock">
-              <div class="stock-badge <%= p.stock <= 5 ? 'low' : '' %>">
+              <div class="stock-badge <%= p.stock < lowStockThreshold ? 'low' : '' %>">
                 <span class="stock-n"><%= p.stock %></span>
                 <span class="stock-l">in stock</span>
               </div>

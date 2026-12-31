@@ -20,7 +20,7 @@ Designed to run on a **single Oracle Cloud Always Free** server at **₹0/month*
 | Live status updates | Customers get an automatic WhatsApp message at every status change. |
 | Staff dashboard | Password-protected screen to view orders, confirm payments, update status, manage stock. |
 | Stock management | Each flavour has a stock count that reduces automatically when an order is paid. |
-| Low-stock alerts | Optional WhatsApp alert to the owner when a flavour drops below a threshold. |
+| Low-stock alerts | Bell in the dashboard, plus an optional WhatsApp alert to the owner, when a flavour drops below a threshold. |
 | Flexible fulfilment | Pickup, your own delivery staff, or (later) a delivery partner — per order. |
 
 ### Order lifecycle
@@ -107,7 +107,7 @@ All configuration is via environment variables (see `.env.example`):
 | `UPI_PAYEE_NAME` | Name shown in the customer's UPI app |
 | `WHATSAPP_PROVIDER` | `baileys` (default) or `cloud` |
 | `OWNER_WHATSAPP` | Owner's number (E.164 without `+`) for low-stock alerts — optional |
-| `LOW_STOCK_THRESHOLD` | Alert when a flavour's stock is at/below this (default 5) |
+| `LOW_STOCK_THRESHOLD` | Alert when a flavour's stock is below this (default 5) |
 | `DATA_DIR` / `AUTH_DIR` | Where the SQLite DB and WhatsApp session are stored |
 
 ---

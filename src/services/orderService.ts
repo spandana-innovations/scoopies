@@ -192,7 +192,7 @@ export async function sendPaymentRequest(order: OrderWithItems): Promise<void> {
 
 /**
  * Marks an order paid: deducts stock for each matched line, stamps paid_at, and
- * notifies the customer. Low-stock alerts are sent to the owner if configured.
+ * notifies the customer. Low-stock alerts are sent by changeStock.
  */
 export async function markPaid(
   orderId: number,
@@ -217,7 +217,6 @@ export async function markPaid(
   commitStock(order);
 
   await notifyStatus(orderId, ORDER_STATUS.PAID);
-  await checkLowStock(order);
   await sendInvoice(requireOrder(orderId)); // #1 invoice on WhatsApp once paid
 
   return requireOrder(orderId);
@@ -307,13 +306,7 @@ export async function cancelOrder(orderId: number): Promise<OrderWithItems> {
   const stockWasCommitted = order.stock_committed_at != null;
   ordersRepo.updateOrderStatus(orderId, ORDER_STATUS.CANCELLED);
 
-  if (stockWasCommitted) {
-    for (const item of order.items) {
-      if (item.product_id != null) {
-        productsRepo.adjustStock(item.product_id, item.quantity);
-      }
-    }
-  }
+  if (stockWasCommitted) changeStock(itemDeltas(order, 1));
 
   await notifyStatus(orderId, ORDER_STATUS.CANCELLED);
   return requireOrder(orderId);
@@ -373,13 +366,7 @@ export function deleteOrder(orderId: number, deletedBy?: string | null): void {
     order.stock_committed_at != null &&
     order.status !== ORDER_STATUS.COMPLETED &&
     order.status !== ORDER_STATUS.CANCELLED;
-  if (restock) {
-    for (const item of order.items) {
-      if (item.product_id != null) {
-        productsRepo.adjustStock(item.product_id, item.quantity);
-      }
-    }
-  }
+  if (restock) changeStock(itemDeltas(order, 1));
   // Snapshot to the audit log before the row is gone.
   ordersRepo.recordDeletedOrder(order, deletedBy ?? null);
   ordersRepo.deleteOrderRow(orderId);
@@ -419,11 +406,13 @@ export function updateOrderItems(orderId: number, items: EditItemSpec[]): OrderW
       if (it.product_id != null) newQty.set(it.product_id, (newQty.get(it.product_id) ?? 0) + it.quantity);
     }
     const pids = new Set<number>([...oldQty.keys(), ...newQty.keys()]);
+    const deltas: StockDelta[] = [];
     for (const pid of pids) {
       // Positive delta means more units are now reserved → deduct that many.
       const delta = (newQty.get(pid) ?? 0) - (oldQty.get(pid) ?? 0);
-      if (delta !== 0) productsRepo.adjustStock(pid, -delta);
+      if (delta !== 0) deltas.push({ productId: pid, delta: -delta });
     }
+    changeStock(deltas);
   }
 
   ordersRepo.setOrderItems(orderId, clean);
@@ -453,11 +442,43 @@ function isPayAtCounter(order: { payment_method: string | null }): boolean {
  */
 function commitStock(order: OrderWithItems): void {
   if (!ordersRepo.markStockCommitted(order.id)) return; // already committed
-  for (const item of order.items) {
-    if (item.product_id != null) {
-      productsRepo.adjustStock(item.product_id, -item.quantity);
-    }
+  changeStock(itemDeltas(order, -1));
+}
+
+interface StockDelta {
+  productId: number;
+  delta: number;
+}
+
+function itemDeltas(order: OrderWithItems, sign: 1 | -1): StockDelta[] {
+  return order.items.flatMap((item) =>
+    item.product_id != null ? [{ productId: item.product_id, delta: sign * item.quantity }] : []
+  );
+}
+
+/**
+ * Applies stock changes and messages the owner about any product that just
+ * became low (below the threshold) or just sold out. Alerting only on the way
+ * down means one message per dip instead of one for every sale after it.
+ */
+export function changeStock(changes: StockDelta[]): void {
+  const threshold = settings.lowStockThreshold();
+  const before = new Map<number, number>();
+  for (const { productId, delta } of changes) {
+    const product = productsRepo.getProduct(productId);
+    if (!product) continue;
+    if (!before.has(productId)) before.set(productId, product.stock);
+    productsRepo.adjustStock(productId, delta);
   }
+
+  const alerts: string[] = [];
+  for (const [id, was] of before) {
+    const p = productsRepo.getProduct(id);
+    if (!p || p.is_active !== 1) continue;
+    if (p.stock === 0 && was > 0) alerts.push(`• ${p.name}: sold out`);
+    else if (p.stock < threshold && was >= threshold) alerts.push(`• ${p.name}: ${p.stock} left`);
+  }
+  if (alerts.length > 0) void sendLowStockAlert(alerts);
 }
 
 async function notifyStatus(orderId: number, status: OrderStatus): Promise<void> {
@@ -492,23 +513,11 @@ async function notifyStatus(orderId: number, status: OrderStatus): Promise<void>
   }
 }
 
-async function checkLowStock(order: OrderWithItems): Promise<void> {
+async function sendLowStockAlert(alerts: string[]): Promise<void> {
   const owner = settings.ownerWhatsapp();
   if (!owner) return;
-
-  const alerts: string[] = [];
-  for (const item of order.items) {
-    if (item.product_id == null) continue;
-    const product = productsRepo.getProduct(item.product_id);
-    if (product && product.stock <= settings.lowStockThreshold()) {
-      alerts.push(`• ${product.name}: ${product.stock} left`);
-    }
-  }
-  if (alerts.length === 0) return;
-
-  const text = `⚠️ Low stock alert:\n${alerts.join("\n")}`;
   try {
-    await getMessenger().sendText(owner, text);
+    await getMessenger().sendText(owner, `⚠️ Low stock alert:\n${alerts.join("\n")}`);
   } catch (err) {
     logger.error({ err }, "Failed to send low-stock alert");
   }

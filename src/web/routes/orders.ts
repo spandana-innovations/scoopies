@@ -19,7 +19,6 @@ import { getQuotes } from "../../delivery/service";
 import { listDeliveryStaff } from "../../db/deliveryStaff";
 import { conversation } from "../../db/messages";
 import { getCustomer, findCustomerByPhone } from "../../db/customers";
-import { parseTextCart } from "../../whatsapp/cartParser";
 import { listProducts, getProduct } from "../../db/products";
 import { formatMoney } from "../../utils/money";
 import {
@@ -87,60 +86,122 @@ ordersRouter.get("/archive", (req, res) => {
 });
 
 // Manual order entry (walk-in / phone orders keyed by staff).
+interface NewOrderForm {
+  selected_wa_id: string;
+  customer_wa_id: string;
+  customer_name: string;
+  customer_email: string;
+  fulfilment_type: string;
+  delivery_address: string;
+  items: { id: number; qty: number }[];
+}
+
+/** Renders the form; on an error it keeps everything staff already entered. */
+function renderNewOrder(
+  res: import("express").Response,
+  form: Partial<NewOrderForm>,
+  flash?: { type: "success" | "error"; message: string }
+): void {
+  res.render("order-new", {
+    title: "New order",
+    flash,
+    form,
+    // Only what can actually be sold right now.
+    products: listProducts()
+      .filter((p) => p.stock > 0)
+      .map((p) => ({
+        id: p.id,
+        no: p.item_number,
+        name: p.name,
+        category: p.category,
+        price: p.price_paise,
+        stock: p.stock,
+      })),
+  });
+}
+
 ordersRouter.get("/orders/new", (req, res) => {
   const flash = req.session.flash;
   req.session.flash = undefined;
   const prefill = (req.query.wa as string) || "";
-  res.render("order-new", {
-    title: "New order",
-    flash,
-    prefill,
-    customer: prefill ? getCustomer(prefill) : undefined,
-    FULFILMENT_TYPE,
-  });
+  const c = prefill ? getCustomer(prefill) : undefined;
+  renderNewOrder(
+    res,
+    c
+      ? {
+          selected_wa_id: c.wa_id,
+          // Privacy (@lid) chats have a long opaque id; show the contact number.
+          customer_wa_id: (c.wa_id.length > 13 && c.contact_phone) || c.wa_id,
+          customer_name: c.name ?? "",
+          customer_email: c.email ?? "",
+          delivery_address: c.address ?? "",
+        }
+      : { customer_wa_id: prefill },
+    flash
+  );
 });
 
 ordersRouter.post("/orders/new", async (req, res) => {
   const b = req.body as Record<string, string>;
-  const phone = (b.customer_wa_id || "").replace(/[^\d]/g, "");
-  const name = (b.customer_name || "").trim();
-  const email = (b.customer_email || "").trim();
-  const itemsText = (b.items || "").trim();
-  const fulfilment =
-    b.fulfilment_type === "delivery"
-      ? FULFILMENT_TYPE.DELIVERY
-      : b.fulfilment_type === "pickup"
-        ? FULFILMENT_TYPE.PICKUP
-        : undefined;
-  const address = (b.delivery_address || "").trim();
+  const list = (v: unknown): string[] => (Array.isArray(v) ? v : v === undefined ? [] : [v]).map(String);
+  const pids = list(req.body.pid);
+  const qtys = list(req.body.qty);
+
+  // Merge repeats so the stock check below sees the full quantity per product.
+  const wanted = new Map<number, number>();
+  pids.forEach((pid, i) => {
+    const id = Number(pid);
+    const qty = Number(qtys[i]);
+    if (Number.isInteger(id) && Number.isInteger(qty) && qty > 0) {
+      wanted.set(id, (wanted.get(id) ?? 0) + qty);
+    }
+  });
+
+  const form: NewOrderForm = {
+    selected_wa_id: b.selected_wa_id || "",
+    customer_wa_id: b.customer_wa_id || "",
+    customer_name: (b.customer_name || "").trim(),
+    customer_email: (b.customer_email || "").trim(),
+    fulfilment_type: b.fulfilment_type || "",
+    delivery_address: (b.delivery_address || "").trim(),
+    items: [...wanted].map(([id, qty]) => ({ id, qty })),
+  };
+  const fail = (message: string) => {
+    res.status(400);
+    renderNewOrder(res, form, { type: "error", message });
+  };
+
+  const phone = form.customer_wa_id.replace(/[^\d]/g, "");
+  if (!phone) return fail("A customer phone number is required.");
+  if (wanted.size === 0) return fail("Add at least one item to the order.");
+
+  // Stock may have sold since the page was opened, so check it again here.
+  const lines: { productRef: string; name: string; quantity: number }[] = [];
+  const problems: string[] = [];
+  for (const [id, qty] of wanted) {
+    const p = getProduct(id);
+    if (!p || p.is_active !== 1 || p.stock <= 0) problems.push(`${p?.name ?? "An item"} is no longer available`);
+    else if (qty > p.stock) problems.push(`only ${p.stock} × ${p.name} left`);
+    else lines.push({ productRef: p.sku, name: p.name, quantity: qty });
+  }
+  if (problems.length > 0) {
+    return fail(`Stock has changed: ${problems.join("; ")}. The items below are updated. Please check and create the order again.`);
+  }
 
   // Reuse the existing customer's chat id so their order history stays together
   // and the payment prompt reaches their WhatsApp chat.
-  const existing = (b.selected_wa_id && getCustomer(b.selected_wa_id)) || findCustomerByPhone(phone);
-
-  if (!phone) {
-    req.session.flash = { type: "error", message: "A customer phone number is required." };
-    res.redirect("/orders/new");
-    return;
-  }
-  const lines = parseTextCart(itemsText);
-  if (lines.length === 0) {
-    req.session.flash = {
-      type: "error",
-      message: "Couldn't match any catalogue items. Use lines like '2 x Vanilla' or 'item 12 x 3'.",
-    };
-    res.redirect(`/orders/new?wa=${encodeURIComponent(phone)}`);
-    return;
-  }
+  const existing =
+    (form.selected_wa_id && getCustomer(form.selected_wa_id)) || findCustomerByPhone(phone);
+  const delivery = form.fulfilment_type === "delivery";
   try {
     const order = await createOrderFromCart({
       customerWaId: existing?.wa_id ?? phone,
       contactPhone: existing?.contact_phone ?? undefined,
-      customerName: name || undefined,
-      customerEmail: email || undefined,
+      customerName: form.customer_name || undefined,
+      customerEmail: form.customer_email || undefined,
       lines,
-      fulfilment,
-      deliveryAddress: fulfilment === FULFILMENT_TYPE.DELIVERY ? address || null : null,
+      fulfilment: delivery ? FULFILMENT_TYPE.DELIVERY : FULFILMENT_TYPE.PICKUP,
+      deliveryAddress: delivery ? form.delivery_address || null : null,
     });
     req.session.flash = {
       type: "success",
@@ -149,11 +210,7 @@ ordersRouter.post("/orders/new", async (req, res) => {
     res.redirect(`/orders/${order.id}`);
   } catch (err) {
     logger.error({ err }, "Manual order creation failed");
-    req.session.flash = {
-      type: "error",
-      message: err instanceof Error ? err.message : "Could not create the order.",
-    };
-    res.redirect(`/orders/new?wa=${encodeURIComponent(phone)}`);
+    fail(err instanceof Error ? err.message : "Could not create the order.");
   }
 });
 

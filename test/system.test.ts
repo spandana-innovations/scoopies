@@ -380,3 +380,37 @@ test("Sundaes is its own category and menu numbers don't move", () => {
   assert.deepEqual(groups[0].items.map((p) => p.name).sort(),
     ["Hot Fudge Sundae", "Mini Sundae Chocolate", "Mini Sundae Strawberry", "Tripple Sundae"]);
 });
+
+import { changeStock } from "../src/services/orderService";
+import { listLowStock } from "../src/db/products";
+import { setMessenger, getMessenger } from "../src/whatsapp/registry";
+import { updateSettings } from "../src/services/settings";
+
+test("low stock: owner is told once when an item drops below 5, and again when it sells out", async () => {
+  const sent: string[] = [];
+  const old = getMessenger();
+  setMessenger({ ...old, isReady: () => true, sendImage: async () => {}, sendDocument: async () => {},
+    sendText: async (to: string, text: string) => { if (to === "919999999999") sent.push(text); } });
+  updateSettings({ owner_whatsapp: "919999999999", low_stock_threshold: "5" });
+  try {
+    const p = createProduct({ sku: "ALERT", name: "Alert Almond", price_paise: 5000, stock: 7 });
+    const low = () => listLowStock(5).some((x) => x.id === p.id);
+
+    changeStock([{ productId: p.id, delta: -2 }]); // exactly 5 is not low
+    assert.equal(sent.length, 0); assert.equal(low(), false);
+
+    // Pay-at-counter orders deduct when packing starts, and must alert too.
+    const o = await createOrderFromCart({ customerWaId: "971231231231", paymentMethod: "pickup", fulfilment: "pickup",
+      lines: [{ productRef: "ALERT", name: "Alert Almond", quantity: 1 }] });
+    await advanceStatus(o.id, ORDER_STATUS.PREPARING);
+    assert.equal(sent.length, 1); assert.match(sent[0], /Alert Almond: 4 left/); assert.equal(low(), true);
+
+    changeStock([{ productId: p.id, delta: -1 }]); // already low: no repeat
+    assert.equal(sent.length, 1);
+    changeStock([{ productId: p.id, delta: -3 }]);
+    assert.equal(sent.length, 2); assert.match(sent[1], /sold out/);
+  } finally {
+    updateSettings({ owner_whatsapp: "" });
+    setMessenger(old);
+  }
+});
