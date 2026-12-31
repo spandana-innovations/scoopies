@@ -81,7 +81,7 @@ function typeOf(p: Product): string {
   if (/kone|cone/.test(s)) return "cone";
   if (/cup/.test(s)) return "cup";
   if (/sundae/.test(s)) return "sundae";
-  if (/kulfi|candy/.test(s)) return "candy";
+  if (/kulfi|candy|novelt/.test(s)) return "candy";
   return "scoop";
 }
 

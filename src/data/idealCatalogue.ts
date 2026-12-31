@@ -7,6 +7,9 @@
  * Names are made unique across sizes/forms so WhatsApp order-matching stays
  * unambiguous (e.g. "Vanilla" exists as a cone, cup, container and family pack).
  *
+ * Item numbers follow line order, so Sundaes and Novelties alternate below to
+ * keep every item on its existing menu number; same-named sections are merged.
+ *
  * This string doubles as the default content of the admin bulk-import screen,
  * so the whole catalogue can be loaded with a single click.
  */
@@ -35,13 +38,21 @@ Strawberry Mini Konero | 20
 Cassata Slice | 50
 Marzipaan | 55
 
-# ── Sundaes & Novelties ──
+# ── Novelties ──
 Twister | 40
+
+# ── Sundaes ──
 Tripple Sundae | 60
+
+# ── Novelties ──
 Man Moh | 55
 Matka Kulfi | 50
+
+# ── Sundaes ──
 Mini Sundae Strawberry | 25
 Mini Sundae Chocolate | 25
+
+# ── Novelties ──
 Vanilla Ball | 20
 
 # ── Cups 125ml ──

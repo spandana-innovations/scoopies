@@ -12,7 +12,7 @@
   <%- include('partials/flash') %>
 
   <!-- Shared category suggestions (used by every row + the add dialog). -->
-  <datalist id="catlist"><% groups.forEach(function(g){ %><option value="<%= g.category %>"></option><% }) %></datalist>
+  <datalist id="catlist"><% if (!groups.some(function(g){ return g.category === 'Sundaes'; })) { %><option value="Sundaes"></option><% } %><% groups.forEach(function(g){ %><option value="<%= g.category %>"></option><% }) %></datalist>
 
   <!-- Category jump-nav: click a chip to jump straight to that section. -->
   <% if (groups.length > 1) { %>

@@ -84,6 +84,23 @@ export function isCheckingOut(waId: string): boolean {
   return sessions.has(waId);
 }
 
+/** True when this message would place the order (a YES on the final summary). */
+export function isPlacingOrder(waId: string, input: string): boolean {
+  return sessions.get(waId)?.step === "confirm" && isPlaceOrder(input.trim());
+}
+
+/** Swap in adjusted lines mid-checkout and return the new summary to confirm. */
+export function updateCheckoutLines(waId: string, lines: CartLine[]): string {
+  const s = sessions.get(waId);
+  if (!s) return "";
+  s.lines = lines;
+  return confirmPrompt(s);
+}
+
+function isPlaceOrder(text: string): boolean {
+  return YES_RE.test(text) || /^(place order|go ahead|order now)$/i.test(text);
+}
+
 export function cancelCheckout(waId: string): void {
   sessions.delete(waId);
 }
@@ -305,7 +322,7 @@ function handleConfirm(
   raw: string,
   lower: string
 ): CheckoutResult {
-  if (YES_RE.test(lower) || /^(place order|go ahead|order now)$/i.test(lower)) {
+  if (isPlaceOrder(lower)) {
     const fulfilment = s.fulfilment ?? "pickup";
     const done: CheckoutDone = {
       fulfilment,
