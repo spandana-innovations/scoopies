@@ -10,8 +10,10 @@ import {
   getProduct,
   createProduct,
   updateProduct,
-  adjustStock,
+  listLowStock,
 } from "../../db/products";
+import { changeStock } from "../../services/orderService";
+import { lowStockThreshold } from "../../services/settings";
 
 export const productsRouter = Router();
 productsRouter.use(requireAuth);
@@ -41,6 +43,12 @@ productsRouter.get("/products", (req, res) => {
     total,
     flash,
   });
+});
+
+/** Current low-stock items, polled by the bell in the top bar. */
+productsRouter.get("/products/low-stock", (_req, res) => {
+  res.setHeader("Cache-Control", "no-store");
+  res.json(listLowStock(lowStockThreshold()).map((p) => ({ id: p.id, name: p.name, stock: p.stock })));
 });
 
 productsRouter.post("/products", (req, res) => {
@@ -117,7 +125,7 @@ productsRouter.post("/products/:id/stock", (req, res) => {
   const id = Number(req.params.id);
   const delta = parseInt((req.body.delta as string) ?? "0", 10);
   if (Number.isFinite(delta) && delta !== 0) {
-    adjustStock(id, delta);
+    changeStock([{ productId: id, delta }]);
     req.session.flash = {
       type: "success",
       message: `Stock adjusted by ${delta > 0 ? "+" : ""}${delta}.`,

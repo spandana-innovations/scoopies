@@ -18,6 +18,7 @@ import * as settings from "../services/settings";
 import { getMessenger } from "../whatsapp/registry";
 import { verifyWebhookSignature, extractPaidOrder } from "../payments/razorpay";
 import { securityWarnings } from "../security";
+import { listLowStock } from "../db/products";
 import { getOrder } from "../db/orders";
 import { markPaid } from "../services/orderService";
 import { authRouter } from "./auth";
@@ -166,6 +167,8 @@ export function createServer(): express.Express {
     res.locals.statusLabel = (s: string) =>
       (STATUS_LABELS as Record<string, string>)[s] ?? s;
     res.locals.path = req.path;
+    res.locals.lowStockThreshold = settings.lowStockThreshold();
+    res.locals.lowStock = req.session.userId ? listLowStock(settings.lowStockThreshold()) : [];
     res.locals.securityWarnings = req.session.role === "admin" ? securityWarnings() : [];
     next();
   });
