@@ -18,7 +18,7 @@ import {
 import { getQuotes } from "../../delivery/service";
 import { listDeliveryStaff } from "../../db/deliveryStaff";
 import { conversation } from "../../db/messages";
-import { getCustomer } from "../../db/customers";
+import { getCustomer, findCustomerByPhone } from "../../db/customers";
 import { parseTextCart } from "../../whatsapp/cartParser";
 import { listProducts, getProduct } from "../../db/products";
 import { formatMoney } from "../../utils/money";
@@ -114,6 +114,10 @@ ordersRouter.post("/orders/new", async (req, res) => {
         : undefined;
   const address = (b.delivery_address || "").trim();
 
+  // Reuse the existing customer's chat id so their order history stays together
+  // and the payment prompt reaches their WhatsApp chat.
+  const existing = (b.selected_wa_id && getCustomer(b.selected_wa_id)) || findCustomerByPhone(phone);
+
   if (!phone) {
     req.session.flash = { type: "error", message: "A customer phone number is required." };
     res.redirect("/orders/new");
@@ -130,7 +134,8 @@ ordersRouter.post("/orders/new", async (req, res) => {
   }
   try {
     const order = await createOrderFromCart({
-      customerWaId: phone,
+      customerWaId: existing?.wa_id ?? phone,
+      contactPhone: existing?.contact_phone ?? undefined,
       customerName: name || undefined,
       customerEmail: email || undefined,
       lines,

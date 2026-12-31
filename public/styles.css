@@ -627,3 +627,12 @@ body > .foot { margin-top: auto; }
 .secbar { background: #fdeaee; color: #a52439; border-bottom: 1.5px solid #f4c4cd;
   padding: .5rem 2rem; font-size: .85rem; font-weight: 600; }
 .secbar strong { font-weight: 800; }
+
+/* Existing-customer dropdown on the New order form */
+.combo { position: relative; }
+.combo-list { position: absolute; z-index: 20; left: 0; right: 0; margin: .25rem 0 0; padding: .3rem; list-style: none;
+  background: #fff; border: 1.5px solid var(--line-strong); border-radius: var(--radius-sm); box-shadow: var(--shadow-soft);
+  max-height: 17rem; overflow-y: auto; }
+.combo-list li { display: flex; justify-content: space-between; gap: 1rem; padding: .6rem .65rem; border-radius: 6px; cursor: pointer; font-size: .92rem; color: var(--ink); }
+.combo-list li span { color: var(--ink-soft); white-space: nowrap; }
+.combo-list li:hover, .combo-list li[aria-selected="true"] { background: var(--cream-deep); }

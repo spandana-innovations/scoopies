@@ -18,9 +18,12 @@ import { logMessage } from "../db/messages";
 import { shopName } from "../services/settings";
 import { createOrderFromCart } from "../services/orderService";
 import { parseNativeOrder, parseTextCart, suggestProducts, type RawOrderProduct } from "./cartParser";
-import { getCart, addToCart, clearCart, cartTotalPaise } from "./cartStore";
+import { getCart, addToCart, setCart, clearCart, cartTotalPaise } from "./cartStore";
+import { limitToStock } from "./stockLimit";
 import {
   isCheckingOut,
+  isPlacingOrder,
+  updateCheckoutLines,
   startCheckout,
   handleCheckoutText,
   handleCheckoutLocation,
@@ -274,7 +277,15 @@ async function handleIncoming(sock: WASocket, msg: WAMessage): Promise<void> {
     logMessage({ customer_wa_id: customerWaId, direction: "in", body: "🛒 Sent a cart", kind: "order" });
     const lines = await extractNativeOrder(sock, orderMessage);
     if (lines.length > 0) {
-      await createOrderFromCart({ customerWaId, customerName, lines });
+      // Cap to stock first so the order and payment QR are for what we can supply.
+      const limited = limitToStock(lines);
+      if (limited.notices.length) {
+        const outro = limited.lines.length ? "" : "\n\nSend *menu* to pick something else. 🍦";
+        await sock.sendMessage(remoteJid, { text: limited.notices.join("\n") + outro });
+      }
+      if (limited.lines.length) {
+        await createOrderFromCart({ customerWaId, customerName, lines: limited.lines });
+      }
     } else {
       await sock.sendMessage(remoteJid, {
         text: "Thanks! We've received your cart and a staff member will confirm it shortly.",
@@ -376,8 +387,23 @@ async function extractNativeOrder(
   return [];
 }
 
-async function handleText(
-  sock: WASocket,
+/** Cap the customer's cart to current stock; returns the notices to send, if any. */
+function capCartToStock(waId: string): string[] {
+  const { lines, notices } = limitToStock(getCart(waId));
+  if (notices.length) setCart(waId, lines);
+  return notices;
+}
+
+/** Add lines to the cart (capped to stock) and return the reply showing the result. */
+function addToCartReply(waId: string, lines: Parameters<typeof addToCart>[1]): string {
+  addToCart(waId, lines);
+  const notices = capCartToStock(waId);
+  return [...notices, cartText(getCart(waId))].join("\n\n");
+}
+
+/** Exported for tests. */
+export async function handleText(
+  sock: Pick<WASocket, "sendMessage">,
   remoteJid: string,
   customerWaId: string,
   customerName: string | undefined,
@@ -394,6 +420,21 @@ async function handleText(
       clearCart(customerWaId);
       await send("No problem — I've cancelled that. Send *menu* whenever you'd like to start again. 🍦");
       return;
+    }
+    // Stock may have sold since they built the cart: re-check before placing, and
+    // have them confirm the corrected total rather than charging a different one.
+    if (isPlacingOrder(customerWaId, trimmed)) {
+      const notices = capCartToStock(customerWaId);
+      if (notices.length) {
+        const cart = getCart(customerWaId);
+        if (cart.length === 0) {
+          cancelCheckout(customerWaId);
+          await send(`${notices.join("\n\n")}\n\nSend *menu* to pick something else. 🍦`);
+        } else {
+          await send(`${notices.join("\n\n")}\n\n${updateCheckoutLines(customerWaId, cart)}`);
+        }
+        return;
+      }
     }
     const result = handleCheckoutText(customerWaId, trimmed);
     for (const msg of result.replies) await send(msg);
@@ -426,8 +467,7 @@ async function handleText(
     const r = handleDiscoveryText(customerWaId, trimmed);
     for (const msg of r.replies) await send(msg);
     if (r.add && r.add.length) {
-      const cart = addToCart(customerWaId, r.add);
-      await send(cartText(cart));
+      await send(addToCartReply(customerWaId, r.add));
     }
     return;
   }
@@ -504,6 +544,11 @@ async function handleText(
       await send("Your cart is empty. Send *menu* to browse, then add items before confirming. 🍦");
       return;
     }
+    const notices = capCartToStock(customerWaId);
+    if (notices.length) {
+      await send([...notices, cartText(getCart(customerWaId))].join("\n\n"));
+      return;
+    }
     const profile = getCustomer(customerWaId);
     const result = startCheckout(customerWaId, cart, {
       name: profile?.name ?? customerName ?? null,
@@ -533,8 +578,7 @@ async function handleText(
   // Try to read items (by number or name) and ADD them to the cart.
   const lines = parseTextCart(trimmed);
   if (lines.length > 0) {
-    const cart = addToCart(customerWaId, lines);
-    await send(cartText(cart));
+    await send(addToCartReply(customerWaId, lines));
     return;
   }
 
@@ -702,7 +746,7 @@ function cartText(cart: ReturnType<typeof getCart>): string {
 
 /** Sends a product's branded photo (with a caption) for "photo <n>" requests. */
 async function sendProductPhoto(
-  sock: WASocket,
+  sock: Pick<WASocket, "sendMessage">,
   jid: string,
   itemNo: number
 ): Promise<void> {

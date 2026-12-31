@@ -11,7 +11,8 @@ async function main(): Promise<void> {
   //    item numbers, images) for any products imported before those existed.
   getDb();
   try {
-    const { backfillCatalogueMeta } = await import("./services/catalogueImport");
+    const { backfillCatalogueMeta, splitSundaesCategory } = await import("./services/catalogueImport");
+    splitSundaesCategory();
     backfillCatalogueMeta();
   } catch (err) {
     logger.error({ err }, "Catalogue backfill failed");

@@ -291,3 +291,92 @@ test("deleting an order writes an audit row", async () => {
   assert.equal(rows[0].order_id, o.id);
   assert.equal(rows[0].deleted_by, "tester");
 });
+
+import { upsertCustomer, searchCustomers, findCustomerByPhone, customerOrders } from "../src/db/customers";
+import { listProductGroups, updateProduct, listProducts } from "../src/db/products";
+import { importCatalogue, splitSundaesCategory, parseRows } from "../src/services/catalogueImport";
+import { IDEAL_CATALOGUE_CSV } from "../src/data/idealCatalogue";
+import { handleText } from "../src/whatsapp/baileys";
+import { getCart } from "../src/whatsapp/cartStore";
+
+test("customer lookup: partial number, local format, contact number, ambiguity", () => {
+  upsertCustomer({ wa_id: "919845012345", name: "Priya", email: "p@example.com", address: "12 MG Road" });
+  upsertCustomer({ wa_id: "219874563210987", name: "Lid Person", contact_phone: "9900112233" });
+  assert.equal(searchCustomers("98450")[0]?.name, "Priya");
+  assert.equal(searchCustomers("+91 98450-12345")[0]?.name, "Priya");
+  assert.equal(searchCustomers("priy")[0]?.name, "Priya");
+  for (const n of ["9845012345", "09845012345", "+91 98450 12345", "919845012345"]) {
+    assert.equal(findCustomerByPhone(n)?.name, "Priya", n);
+  }
+  assert.equal(findCustomerByPhone("919900112233")?.wa_id, "219874563210987");
+  assert.equal(findCustomerByPhone("98450"), undefined, "partial numbers never auto-match");
+  upsertCustomer({ wa_id: "219874563210988", name: "Same phone", contact_phone: "9900112233" });
+  assert.equal(findCustomerByPhone("9900112233"), undefined, "shared number is ambiguous");
+});
+
+/** Drives the real WhatsApp text handler and returns the bot's replies. */
+async function chat(waId: string, text: string): Promise<string> {
+  const out: string[] = [];
+  const sock = { sendMessage: async (_jid: string, m: { text?: string }) => { out.push(m.text ?? ""); return undefined; } };
+  await handleText(sock as never, `${waId}@s.whatsapp.net`, waId, "Tester", text);
+  return out.join("\n");
+}
+
+test("WhatsApp: asking for more than stock reports the stock and caps the cart", async () => {
+  createProduct({ sku: "LOW", name: "Lowstock Swirl", price_paise: 5000, stock: 3 });
+  const wa = "919811111111";
+  const r = await chat(wa, "10 lowstock swirl");
+  assert.match(r, /3 × Lowstock Swirl/);
+  assert.match(r, /this is all we have at the moment/);
+  assert.match(r, /Total: ₹150/);
+  assert.equal(getCart(wa)[0].quantity, 3);
+  // Adding on top of a full cart is capped too; within stock there's no notice.
+  assert.match(await chat(wa, "1 lowstock swirl"), /all we have/);
+  assert.equal(getCart(wa)[0].quantity, 3);
+  assert.doesNotMatch(await chat("919811111112", "3 lowstock swirl"), /all we have/);
+});
+
+test("WhatsApp: sold-out item is refused", async () => {
+  createProduct({ sku: "GONE", name: "Goneberry Dream", price_paise: 5000, stock: 0 });
+  assert.match(await chat("919822222222", "2 goneberry dream"), /sold out/);
+  assert.equal(getCart("919822222222").length, 0);
+});
+
+test("WhatsApp: stock dropping during checkout re-confirms before placing", async () => {
+  const p = createProduct({ sku: "RACE", name: "Racing Ripple", price_paise: 5000, stock: 5 });
+  const wa = "919833333333";
+  await chat(wa, "5 racing ripple");
+  await chat(wa, "yes");              // start checkout (name comes from the WhatsApp profile)
+  await chat(wa, "yes");              // phone
+  assert.match(await chat(wa, "A"), /Total: ₹250/);
+  updateProduct(p.id, { stock: 2 });
+  const r = await chat(wa, "yes");
+  assert.match(r, /2 × Racing Ripple/);
+  assert.match(r, /Total: ₹100/);
+  assert.equal(customerOrders(wa).length, 0, "not placed until they confirm the new total");
+  await chat(wa, "yes");
+  assert.equal(customerOrders(wa).length, 1);
+  assert.equal(customerOrders(wa)[0].total_paise, 10000);
+});
+
+test("Sundaes is its own category and menu numbers don't move", () => {
+  const rows = parseRows(IDEAL_CATALOGUE_CSV).rows;
+  assert.equal(rows[20].name, "Tripple Sundae"); // item 21, as before the split
+  // Free up the low item numbers held by the products other tests created.
+  for (const p of listProducts(true)) updateProduct(p.id, { item_number: null });
+  importCatalogue(IDEAL_CATALOGUE_CSV.split("# ── Cups 125ml")[0]);
+  const numbers = () => listProducts(true).map((p) => `${p.item_number}:${p.name}`).join();
+  const before = numbers();
+  // Simulate a live database that still has the old combined category.
+  for (const p of listProducts(true)) {
+    if (["Sundaes", "Novelties"].includes(p.category)) updateProduct(p.id, { category: "Sundaes & Novelties" });
+  }
+  assert.equal(splitSundaesCategory(), 7);
+  assert.equal(splitSundaesCategory(), 0, "runs once");
+  assert.equal(numbers(), before);
+  createProduct({ sku: "NEW-SUN", name: "Hot Fudge Sundae", price_paise: 9000, stock: 5, category: "Sundaes" });
+  const groups = listProductGroups().filter((g) => g.category === "Sundaes");
+  assert.equal(groups.length, 1, "one Sundaes section");
+  assert.deepEqual(groups[0].items.map((p) => p.name).sort(),
+    ["Hot Fudge Sundae", "Mini Sundae Chocolate", "Mini Sundae Strawberry", "Tripple Sundae"]);
+});

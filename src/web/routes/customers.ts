@@ -1,6 +1,12 @@
 import { Router } from "express";
 import { requireAuth } from "../auth";
-import { getCustomer, listCustomers, customerOrders } from "../../db/customers";
+import {
+  getCustomer,
+  listCustomers,
+  customerOrders,
+  searchCustomers,
+  findCustomerByPhone,
+} from "../../db/customers";
 import { conversation } from "../../db/messages";
 
 export const customersRouter = Router();
@@ -23,6 +29,25 @@ customersRouter.get("/customers", (req, res) => {
     q,
     sort,
     sorts: SORTS,
+  });
+});
+
+/** JSON lookup for the New order form. Before /customers/:waId so "search" isn't read as an id. */
+customersRouter.get("/customers/search", (req, res) => {
+  const q = typeof req.query.q === "string" ? req.query.q : "";
+  res.setHeader("Cache-Control", "no-store");
+  res.json({
+    // Set only when the number typed is a complete match for one customer.
+    match: findCustomerByPhone(q)?.wa_id ?? null,
+    customers: searchCustomers(q).map((c) => ({
+      wa_id: c.wa_id,
+      // Privacy (@lid) chats have a long opaque id, so show the contact number.
+      phone: c.wa_id.length > 13 ? c.contact_phone : c.wa_id,
+      name: c.name,
+      email: c.email,
+      address: c.address,
+      orders: c.orders_count,
+    })),
   });
 });
 

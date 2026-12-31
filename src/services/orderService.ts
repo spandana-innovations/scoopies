@@ -82,7 +82,8 @@ export async function createOrderFromCart(
   return order;
 }
 
-function resolveProduct(ref: string | undefined, name: string) {
+/** Match an incoming line to a catalogue product: by SKU, then id, then name. */
+export function resolveProduct(ref: string | undefined, name: string) {
   if (ref) {
     const bySku = productsRepo.getProductBySku(ref);
     if (bySku) return bySku;

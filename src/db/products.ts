@@ -11,16 +11,22 @@ export function listProducts(includeInactive = false): Product[] {
   return db.prepare(sql).all() as Product[];
 }
 
-/** Products grouped by category, preserving menu order within and between groups. */
+/**
+ * Products grouped by category, preserving menu order. A category appears once,
+ * at its first item's position, even if its items aren't adjacent in the menu
+ * (e.g. a sundae added later still joins the Sundaes group).
+ */
 export function listProductGroups(includeInactive = false): ProductGroup[] {
   const groups: ProductGroup[] = [];
-  let current: ProductGroup | undefined;
+  const byCategory = new Map<string, ProductGroup>();
   for (const p of listProducts(includeInactive)) {
-    if (!current || current.category !== p.category) {
-      current = { category: p.category, items: [] };
-      groups.push(current);
+    let group = byCategory.get(p.category);
+    if (!group) {
+      group = { category: p.category, items: [] };
+      byCategory.set(p.category, group);
+      groups.push(group);
     }
-    current.items.push(p);
+    group.items.push(p);
   }
   return groups;
 }
