@@ -13,6 +13,7 @@ import { Boom } from "@hapi/boom";
 import { config } from "../config";
 import { logger } from "../utils/logger";
 import { formatMoney } from "../utils/money";
+import { normalizePhone } from "../utils/phone";
 import { listProductGroups, getProductByItemNumber } from "../db/products";
 import { logMessage } from "../db/messages";
 import { shopName } from "../services/settings";
@@ -55,10 +56,13 @@ const CANCEL_WORDS = new Set(["cancel", "clear", "reset", "empty", "start over"]
 const CART_WORDS = new Set(["cart", "my cart", "view cart", "basket"]);
 const CATEGORY_WORDS = new Set(["categories", "category", "sections", "browse"]);
 
-/** Convert a stored number (or full jid) into a sendable WhatsApp jid. */
-function toJid(waId: string): string {
+/** Convert a stored number (or full jid) into a sendable WhatsApp jid. Exported for tests. */
+export function toJid(waId: string): string {
   if (waId.includes("@")) return waId;
-  return `${waId.replace(/^\+/, "")}@s.whatsapp.net`;
+  const digits = normalizePhone(waId);
+  // Longer than any phone number: a privacy "@lid" chat id. WhatsApp answers
+  // "bad-request" if one of these is addressed as a phone number.
+  return digits.length > 13 ? `${digits}@lid` : `${digits}@s.whatsapp.net`;
 }
 
 /**

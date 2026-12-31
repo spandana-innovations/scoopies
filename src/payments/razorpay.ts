@@ -1,6 +1,7 @@
 import crypto from "crypto";
 import { logger } from "../utils/logger";
 import * as settings from "../services/settings";
+import { isPhone, normalizePhone } from "../utils/phone";
 
 /**
  * Razorpay integration via the REST API (no SDK). Keys are entered in the
@@ -33,6 +34,7 @@ export async function createPaymentLink(input: {
   customerEmail?: string | null;
 }): Promise<PaymentLink | null> {
   if (!settings.razorpayConfigured()) return null;
+  const phone = normalizePhone(input.customerPhone ?? "");
   try {
     const body = {
       amount: input.amountPaise,
@@ -44,7 +46,7 @@ export async function createPaymentLink(input: {
       notify: { sms: false, email: !!input.customerEmail },
       customer: {
         name: input.customerName || undefined,
-        contact: input.customerPhone ? `+${input.customerPhone.replace(/[^\d]/g, "")}` : undefined,
+        contact: isPhone(phone) ? `+${phone}` : undefined,
         email: input.customerEmail || undefined,
       },
     };

@@ -18,10 +18,12 @@ import {
 import { getQuotes } from "../../delivery/service";
 import { listDeliveryStaff } from "../../db/deliveryStaff";
 import { conversation } from "../../db/messages";
+import { getMessenger } from "../../whatsapp/registry";
 import { getCustomer, findCustomerByPhone } from "../../db/customers";
 import { listProducts, getProduct } from "../../db/products";
 import { checkItems, pickerProducts, readItems, type PickedItem } from "../itemPicker";
 import { formatMoney } from "../../utils/money";
+import { isPhone, normalizePhone } from "../../utils/phone";
 import {
   advanceStatus,
   assignDeliveryStaff,
@@ -148,7 +150,7 @@ ordersRouter.post("/orders/new", async (req, res) => {
     renderNewOrder(res, form, { type: "error", message });
   };
 
-  const phone = form.customer_wa_id.replace(/[^\d]/g, "");
+  const phone = normalizePhone(form.customer_wa_id);
   if (!phone) return fail("A customer phone number is required.");
   const problem = checkItems(form.items);
   if (problem) return fail(problem);
@@ -161,6 +163,9 @@ ordersRouter.post("/orders/new", async (req, res) => {
   // and the payment prompt reaches their WhatsApp chat.
   const existing =
     (form.selected_wa_id && getCustomer(form.selected_wa_id)) || findCustomerByPhone(phone);
+  if (!existing && !isPhone(phone)) {
+    return fail("That phone number doesn't look complete. Enter 10 digits, or include the country code for a number outside India.");
+  }
   const delivery = form.fulfilment_type === "delivery";
   try {
     const order = await createOrderFromCart({
@@ -172,10 +177,14 @@ ordersRouter.post("/orders/new", async (req, res) => {
       fulfilment: delivery ? FULFILMENT_TYPE.DELIVERY : FULFILMENT_TYPE.PICKUP,
       deliveryAddress: delivery ? form.delivery_address || null : null,
     });
-    req.session.flash = {
-      type: "success",
-      message: `Order #${order.id} created. Payment prompt sent to the customer.`,
-    };
+    req.session.flash = order.messageSent
+      ? { type: "success", message: `Order #${order.id} created. Payment prompt sent to the customer.` }
+      : {
+          type: "error",
+          message:
+            `Order #${order.id} is created, so don't enter it again. The WhatsApp payment message wasn't sent. ` +
+            `Check the customer's number and that WhatsApp is connected, then tap “Re-send payment QR & link”.`,
+        };
     res.redirect(`/orders/${order.id}`);
   } catch (err) {
     logger.error({ err }, "Manual order creation failed");
@@ -243,7 +252,13 @@ ordersRouter.post("/orders/:id/resend-qr", async (req, res) => {
     if (order.status !== ORDER_STATUS.PENDING_PAYMENT) {
       throw new Error("Payment QR can only be re-sent while awaiting payment.");
     }
-    await sendPaymentRequest(order);
+    if (!getMessenger().isReady()) throw new Error("WhatsApp isn't connected, so the payment message wasn't sent.");
+    try {
+      await sendPaymentRequest(order);
+    } catch (err) {
+      logger.error({ err, orderId: id }, "Re-sending payment message failed");
+      throw new Error("WhatsApp couldn't deliver to this number. Check that it's correct and on WhatsApp.");
+    }
     return "Payment QR re-sent to the customer.";
   });
 });

@@ -12,8 +12,8 @@
 
     <input type="hidden" name="selected_wa_id" id="custId" value="<%= form.selected_wa_id || '' %>" />
     <div class="combo">
-      <label for="custPhone">Customer phone (with country code)</label>
-      <input type="text" id="custPhone" name="customer_wa_id" value="<%= form.customer_wa_id || '' %>" placeholder="9198…" required
+      <label for="custPhone">Customer phone</label>
+      <input type="text" id="custPhone" name="customer_wa_id" value="<%= form.customer_wa_id || '' %>" placeholder="98450 12345" required
         autocomplete="off" role="combobox" aria-expanded="false" aria-controls="custList" aria-autocomplete="list" />
       <ul id="custList" class="combo-list" role="listbox" aria-label="Existing customers" hidden></ul>
       <small class="muted" id="custHint" aria-live="polite">Type a number or name to find an existing customer.</small>
