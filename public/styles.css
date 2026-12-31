@@ -163,9 +163,10 @@ h2 { font-family: var(--font-head); font-weight: 600; font-size: 1.12rem; margin
 .btn-sm { padding: .32rem .6rem; font-size: .8rem; border-width: 1.5px; }
 
 /* ─── Flash ───────────────────────────────────────────────────────────── */
+/* Plain block, not flex: messages contain bold/code text, which flex splits into columns. */
 .flash { padding: .75rem 1.1rem; border-radius: var(--radius-sm); margin: 0 0 1.2rem; font-weight: 700; font-size: .92rem;
-  display: flex; align-items: center; gap: .5rem; }
-.flash::before { font-size: 1.05rem; }
+  line-height: 1.5; overflow-wrap: anywhere; }
+.flash::before { font-size: 1.05rem; margin-right: .4rem; }
 .flash-success { background: #e7f6ec; color: #256b39; border: 1.5px solid #bfe6cb; }
 .flash-success::before { content: "🍦"; }
 .flash-error { background: #fdeaee; color: #a52439; border: 1.5px solid #f4c4cd; }
@@ -413,7 +414,7 @@ input[type="checkbox"] { accent-color: var(--pink-deep); width: 18px; height: 18
 
 /* Ambient background graphics (sprinkles) behind everything */
 body::before {
-  content: ""; position: fixed; inset: 0; z-index: -1; pointer-events: none; opacity: .5;
+  content: ""; position: fixed; inset: 0; z-index: -1; pointer-events: none; opacity: .2;
   background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='240' height='240' viewBox='0 0 240 240'%3E%3Cg stroke-width='6' stroke-linecap='round'%3E%3Cline x1='30' y1='40' x2='48' y2='28' stroke='%23efa7c4'/%3E%3Cline x1='120' y1='30' x2='132' y2='48' stroke='%23cbdb9a'/%3E%3Cline x1='200' y1='55' x2='214' y2='40' stroke='%23f3ea83'/%3E%3Cline x1='70' y1='110' x2='84' y2='120' stroke='%231e88e5' opacity='.5'/%3E%3Cline x1='170' y1='120' x2='182' y2='104' stroke='%23efa7c4'/%3E%3Cline x1='40' y1='180' x2='56' y2='190' stroke='%23f3ea83'/%3E%3Cline x1='130' y1='195' x2='142' y2='178' stroke='%23cbdb9a'/%3E%3Cline x1='205' y1='185' x2='218' y2='198' stroke='%23efa7c4'/%3E%3C/g%3E%3C/svg%3E");
   background-size: 320px 320px;
 }
@@ -507,8 +508,7 @@ body > .foot { margin-top: auto; }
 
 /* ─── Wave 2: products (modal, category nav, lightbox) ────────────────── */
 /* #21 category jump-nav + collapsible sections */
-.catnav { display: flex; flex-wrap: wrap; gap: .4rem; margin-bottom: 1.2rem;
-  position: sticky; top: .4rem; z-index: 5; }
+.catnav { display: flex; flex-wrap: wrap; gap: .4rem; margin-bottom: 1.2rem; }
 .catnav .chip { font-size: .82rem; }
 .cat-section { scroll-margin-top: 80px; }
 .cat-head { cursor: pointer; user-select: none; }
@@ -670,4 +670,32 @@ body > .foot { margin-top: auto; }
   background: var(--ink); color: #fff; border-radius: var(--radius-sm); font-size: .92rem; font-weight: 600; box-shadow: var(--shadow-soft); }
 .bell [hidden], .toast[hidden] { display: none; }
 .prow:target { outline: 2px solid var(--pink-deep); scroll-margin-top: 6rem; }
-@media (max-width: 640px) { .brand-word { display: none; } .bell-panel { position: fixed; left: .8rem; right: .8rem; top: 4.6rem; width: auto; } }
+@media (max-width: 640px) { .bell-panel { position: fixed; left: .8rem; right: .8rem; top: 4.2rem; width: auto; } }
+
+/* ─── Layout fixes ────────────────────────────────────────────────────── */
+.backbar { padding: 1rem 2rem 0; }
+.backbar + .container, .backbar + script + .container, .backbar ~ .container { margin-top: 1rem; }
+.w-pass { width: 10rem; }
+
+/* Label hints match the label instead of being larger, and inputs in a row line up. */
+label .muted { font-size: inherit; font-weight: 500; }
+.grid-form label, .settings-form > label { display: flex; flex-direction: column; justify-content: flex-end; }
+.settings-form > label { align-self: end; }
+.grid-form input, .grid-form select, .settings-form > label > input { height: 2.65rem; }
+
+/* Tabs get their own row before they'd be hidden behind the right-hand icons. */
+@media (max-width: 1180px) {
+  .topbar { flex-wrap: wrap; }
+  .topbar-right { margin-left: auto; }
+  .mainnav { order: 3; flex: 1 0 100%; margin-left: 0; }
+}
+@media (max-width: 640px) {
+  .topbar { padding: .5rem .8rem; }
+  .topbar-right { gap: .45rem; }
+  .brand-word { display: none; }
+  .container { padding: 0 .9rem; }
+  .backbar { padding: .9rem .9rem 0; }
+  .panel { padding: 1rem; }
+  .grid-form { grid-template-columns: 1fr; }
+  .stock-step .w-xs { width: 4.5rem; }
+}

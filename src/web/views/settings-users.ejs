@@ -24,6 +24,7 @@
 
   <section class="panel">
     <h2>👥 Team</h2>
+    <div class="table-scroll">
     <table class="grid-table">
       <thead><tr><th>User</th><th>Role</th><th>Status</th><th>Reset password</th><th></th></tr></thead>
       <tbody>
@@ -50,7 +51,7 @@
             <td>
               <form method="post" action="/settings/users/<%= u.id %>/password" class="inline-form">
                 <input type="hidden" name="_csrf" value="<%= csrfToken %>" />
-                <input name="password" type="password" placeholder="new password" minlength="8" class="w-sm" required />
+                <input name="password" type="password" placeholder="new password" minlength="8" autocomplete="new-password" aria-label="New password for <%= u.username %>" class="w-pass" required />
                 <button class="btn btn-sm">Set</button>
               </form>
             </td>
@@ -72,6 +73,7 @@
         <% }) %>
       </tbody>
     </table>
+    </div>
   </section>
 </main>
 <%- include('partials/foot') %>

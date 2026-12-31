@@ -52,6 +52,26 @@
     <% securityWarnings.forEach(function(w, i){ %><%= i ? ' · ' : '' %><%= w %><% }) %>
   </div>
 <% } %>
+<% if (path !== '/orders') {
+     // Always a real page one level up, so Back never lands on a submitted form.
+     var parent = /^\/customers\/./.test(path) ? '/customers'
+       : /^\/chat\/./.test(path) ? path.replace('/chat/', '/customers/').split('/').slice(0, 3).join('/')
+       : '/orders'; %>
+  <div class="backbar"><a class="btn btn-sm" id="backBtn" href="<%= parent %>">← Back</a></div>
+  <% if (/^\/orders\/./.test(path)) { %>
+  <script>
+    // Opened from a list (board filter, archive, packing, customer)? Go back to it.
+    (function () {
+      try {
+        var from = new URL(document.referrer);
+        if (from.origin === location.origin && /^\/(orders$|archive$|pack$|customers\/)/.test(from.pathname)) {
+          document.getElementById('backBtn').href = from.pathname + from.search;
+        }
+      } catch (e) { /* opened directly: keep the default */ }
+    })();
+  </script>
+  <% } %>
+<% } %>
 <div class="toast" id="lowToast" role="status" hidden></div>
 <script>
   // Low-stock bell: refreshes every minute and pops a notice for items that
