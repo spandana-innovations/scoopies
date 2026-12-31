@@ -35,6 +35,12 @@ export function addToCart(
   return cart;
 }
 
+/** Replace a customer's cart (e.g. after capping quantities to stock). */
+export function setCart(customerWaId: string, lines: CartLine[]): void {
+  if (lines.length) carts.set(customerWaId, lines);
+  else carts.delete(customerWaId);
+}
+
 export function clearCart(customerWaId: string): void {
   carts.delete(customerWaId);
 }

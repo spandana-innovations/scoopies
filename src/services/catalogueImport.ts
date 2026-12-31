@@ -153,6 +153,20 @@ export function importCatalogue(text: string): ImportResult {
 }
 
 /**
+ * Boot-time split of the old combined "Sundaes & Novelties" category, so live
+ * databases get a Sundaes category without a re-import. Item numbers, prices
+ * and stock are untouched, and it's a no-op once the old category is gone.
+ */
+export function splitSundaesCategory(): number {
+  const old = listProducts(true).filter((p) => p.category === "Sundaes & Novelties");
+  for (const p of old) {
+    updateProduct(p.id, { category: /sundae/i.test(p.name) ? "Sundaes" : "Novelties" });
+  }
+  if (old.length > 0) logger.info({ moved: old.length }, "Split Sundaes into its own category");
+  return old.length;
+}
+
+/**
  * Boot-time repair: fills in category / item number / image for existing
  * products that were loaded before those columns existed, by matching their
  * name against the bundled Ideal catalogue. Only fills MISSING fields, so it

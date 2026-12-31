@@ -10,14 +10,19 @@
   <form method="post" action="/orders/new" class="panel stack">
     <input type="hidden" name="_csrf" value="<%= csrfToken %>" />
 
-    <label>Customer phone (with country code)
-      <input type="text" name="customer_wa_id" value="<%= customer ? customer.wa_id : prefill %>" placeholder="9198…" required />
-    </label>
+    <input type="hidden" name="selected_wa_id" id="custId" value="<%= customer ? customer.wa_id : '' %>" />
+    <div class="combo">
+      <label for="custPhone">Customer phone (with country code)</label>
+      <input type="text" id="custPhone" name="customer_wa_id" value="<%= customer ? ((customer.wa_id.length > 13 && customer.contact_phone) || customer.wa_id) : prefill %>" placeholder="9198…" required
+        autocomplete="off" role="combobox" aria-expanded="false" aria-controls="custList" aria-autocomplete="list" />
+      <ul id="custList" class="combo-list" role="listbox" aria-label="Existing customers" hidden></ul>
+      <small class="muted" id="custHint" aria-live="polite">Type a number or name to find an existing customer.</small>
+    </div>
     <label>Name
-      <input type="text" name="customer_name" value="<%= customer && customer.name ? customer.name : '' %>" placeholder="Customer name" />
+      <input type="text" name="customer_name" autocomplete="off" value="<%= customer && customer.name ? customer.name : '' %>" placeholder="Customer name" />
     </label>
     <label>Email <span class="muted">(optional)</span>
-      <input type="email" name="customer_email" value="<%= customer && customer.email ? customer.email : '' %>" placeholder="name@email.com" />
+      <input type="email" name="customer_email" autocomplete="off" value="<%= customer && customer.email ? customer.email : '' %>" placeholder="name@email.com" />
     </label>
 
     <label>Items
@@ -36,4 +41,116 @@
     <button class="btn btn-primary">Create order</button>
   </form>
 </main>
+<script>
+  // Existing-customer dropdown: suggests as you type, fills the form on pick, and
+  // fills by itself once a complete number matches one customer.
+  (function () {
+    var input = document.getElementById('custPhone');
+    var list = document.getElementById('custList');
+    var hint = document.getElementById('custHint');
+    var idField = document.getElementById('custId');
+    var form = input.form;
+    var fields = { name: form.customer_name, email: form.customer_email, address: form.delivery_address };
+    var filled = {}; // what we filled in, so we never overwrite or clear staff typing
+    var items = [], active = -1, timer = null, seq = 0;
+    var DEFAULT_HINT = hint.textContent;
+
+    if (idField.value) {
+      for (var k in fields) filled[k] = fields[k].value;
+      hint.textContent = '✓ Existing customer — details filled in.';
+    }
+
+    function close() {
+      list.hidden = true; active = -1;
+      input.setAttribute('aria-expanded', 'false');
+      input.removeAttribute('aria-activedescendant');
+    }
+
+    function fill(c, overwrite) {
+      idField.value = c.wa_id;
+      for (var k in fields) {
+        if (overwrite || !fields[k].value || fields[k].value === filled[k]) {
+          fields[k].value = filled[k] = c[k] || '';
+        }
+      }
+      hint.textContent = '✓ Existing customer' + (c.name ? ': ' + c.name : '') +
+        ' · ' + c.orders + (c.orders === 1 ? ' order' : ' orders');
+    }
+
+    // The number no longer belongs to the filled customer: take their details out.
+    function unfill() {
+      if (!idField.value) return;
+      idField.value = '';
+      for (var k in fields) {
+        if (fields[k].value === filled[k]) fields[k].value = '';
+      }
+      filled = {};
+      hint.textContent = DEFAULT_HINT;
+    }
+
+    function pick(c) {
+      seq++; clearTimeout(timer);
+      input.value = c.phone || c.wa_id;
+      fill(c, true);
+      close();
+    }
+
+    function highlight(i) {
+      active = i;
+      Array.prototype.forEach.call(list.children, function (li, n) {
+        li.setAttribute('aria-selected', n === i ? 'true' : 'false');
+        if (n === i) { li.scrollIntoView({ block: 'nearest' }); input.setAttribute('aria-activedescendant', li.id); }
+      });
+    }
+
+    function render() {
+      list.textContent = '';
+      items.forEach(function (c, i) {
+        var li = document.createElement('li');
+        li.id = 'cust-opt-' + i;
+        li.setAttribute('role', 'option');
+        var name = document.createElement('strong');
+        name.textContent = c.name || 'No name saved';
+        var phone = document.createElement('span');
+        phone.textContent = c.phone ? '+' + c.phone : 'Number hidden by WhatsApp';
+        li.appendChild(name); li.appendChild(phone);
+        li.addEventListener('mousedown', function (e) { e.preventDefault(); });
+        li.addEventListener('click', function () { pick(c); });
+        list.appendChild(li);
+      });
+      active = -1;
+      input.removeAttribute('aria-activedescendant');
+      list.hidden = items.length === 0;
+      input.setAttribute('aria-expanded', String(items.length > 0));
+    }
+
+    function lookup() {
+      var mine = ++seq;
+      fetch('/customers/search?q=' + encodeURIComponent(input.value), { credentials: 'same-origin' })
+        .then(function (r) { return r.json(); })
+        .then(function (data) {
+          if (mine !== seq) return; // a newer keystroke or pick won
+          items = data.customers;
+          var match = items.filter(function (c) { return c.wa_id === data.match; })[0];
+          if (match) { fill(match, false); close(); return; }
+          if (document.activeElement === input) render();
+        })
+        .catch(function () { /* lookup is a convenience; the form still works */ });
+    }
+
+    input.addEventListener('input', function () {
+      unfill(); seq++; clearTimeout(timer);
+      timer = setTimeout(lookup, 150);
+    });
+    input.addEventListener('focus', function () { if (!idField.value) lookup(); });
+    input.addEventListener('blur', close);
+    input.addEventListener('keydown', function (e) {
+      if (list.hidden) return;
+      if (e.key === 'ArrowDown') { e.preventDefault(); highlight((active + 1) % items.length); }
+      else if (e.key === 'ArrowUp') { e.preventDefault(); highlight((active <= 0 ? items.length : active) - 1); }
+      else if (e.key === 'Enter' && active >= 0) { e.preventDefault(); pick(items[active]); }
+      else if (e.key === 'Escape') close();
+    });
+  })();
+</script>
 <%- include('partials/foot') %>

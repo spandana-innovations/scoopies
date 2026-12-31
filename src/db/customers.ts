@@ -85,6 +85,39 @@ export function upsertCustomer(input: {
   return getCustomer(input.wa_id)!;
 }
 
+/** Quick lookup for the New order form: by part of a phone number, or by name. */
+export function searchCustomers(query: string, limit = 8): Customer[] {
+  const q = query.trim();
+  // "+91 98450-12345" and "098450 12345" should both find 919845012345.
+  const digits = /^[\d\s+()\-]+$/.test(q) ? q.replace(/\D/g, "").replace(/^0+/, "") : "";
+  const where = digits
+    ? "WHERE wa_id LIKE @like OR contact_phone LIKE @like"
+    : q
+      ? "WHERE name LIKE @like"
+      : "";
+  return getDb()
+    .prepare(`SELECT * FROM customers ${where} ORDER BY updated_at DESC, wa_id LIMIT @limit`)
+    .all({ like: `%${digits || q}%`, limit }) as Customer[];
+}
+
+/**
+ * The one existing customer with this phone number, with or without the country
+ * code. Returns undefined when there's no match or it's ambiguous.
+ */
+export function findCustomerByPhone(phone: string): Customer | undefined {
+  const digits = phone.replace(/\D/g, "").replace(/^0+/, "");
+  const exact = getCustomer(digits);
+  if (exact) return exact;
+  const local = digits.length === 12 && digits.startsWith("91") ? digits.slice(2) : digits;
+  if (local.length !== 10) return undefined;
+  const byChat = getCustomer(`91${local}`) ?? getCustomer(local);
+  if (byChat) return byChat;
+  const byContact = getDb()
+    .prepare("SELECT * FROM customers WHERE contact_phone IN (?, ?, ?) LIMIT 2")
+    .all(local, `91${local}`, `0${local}`) as Customer[];
+  return byContact.length === 1 ? byContact[0] : undefined;
+}
+
 export interface CustomerRow extends Customer {
   spent_paise: number;
   last_order_at: string | null;
