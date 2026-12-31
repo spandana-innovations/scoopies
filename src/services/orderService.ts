@@ -32,7 +32,7 @@ import { swiggyConnected } from "../swiggy/config";
  */
 export async function createOrderFromCart(
   incoming: IncomingOrder
-): Promise<OrderWithItems> {
+): Promise<OrderWithItems & { messageSent: boolean }> {
   const items = incoming.lines
     .filter((line) => line.quantity > 0)
     .map((line) => {
@@ -80,8 +80,16 @@ export async function createOrderFromCart(
     "Order created from cart"
   );
 
-  await sendPaymentRequest(order);
-  return order;
+  // The order is already saved. If WhatsApp rejects the message, that must not
+  // look like a failed order, or staff will enter it again.
+  let messageSent = getMessenger().isReady();
+  try {
+    await sendPaymentRequest(order);
+  } catch (err) {
+    messageSent = false;
+    logger.error({ err, orderId: order.id }, "Order saved, but the payment message failed");
+  }
+  return { ...order, messageSent };
 }
 
 /** Match an incoming line to a catalogue product: by SKU, then id, then name. */

@@ -551,3 +551,28 @@ test("upgrading an existing database keeps its orders and marks them as shop ord
   migrate(db);
   assert.deepEqual(db.prepare("SELECT source FROM orders").all(), [{ source: "shop" }, { source: "shop" }]);
 });
+
+import { toJid } from "../src/whatsapp/baileys";
+import { normalizePhone } from "../src/utils/phone";
+
+test("phone numbers are sent to WhatsApp in a form it accepts", () => {
+  for (const n of ["9845012345", "098450 12345", "+91 98450-12345", "919845012345"]) {
+    assert.equal(normalizePhone(n), "919845012345", n);
+  }
+  assert.equal(normalizePhone("+971 50 123 4567"), "971501234567");
+  assert.equal(toJid("9845012345"), "919845012345@s.whatsapp.net", "customers saved without 91");
+  assert.equal(toJid("219874563210987"), "219874563210987@lid");
+  assert.equal(toJid("123@g.us"), "123@g.us");
+});
+
+test("a WhatsApp rejection doesn't make a saved order look failed", async () => {
+  const old = getMessenger();
+  setMessenger({ ...old, isReady: () => true, sendImage: async () => { throw new Error("bad-request"); } });
+  try {
+    const o = await createOrderFromCart({ customerWaId: "919844444444", lines: parseTextCart("1 Vanilla") });
+    assert.equal(o.messageSent, false);
+    assert.equal(customerOrders("919844444444").length, 1);
+  } finally {
+    setMessenger(old);
+  }
+});

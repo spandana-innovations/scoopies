@@ -1,4 +1,5 @@
 import { getDb } from "./index";
+import { normalizePhone } from "../utils/phone";
 import type { Customer } from "../domain/types";
 
 export function getCustomer(waId: string): Customer | undefined {
@@ -105,12 +106,12 @@ export function searchCustomers(query: string, limit = 8): Customer[] {
  * code. Returns undefined when there's no match or it's ambiguous.
  */
 export function findCustomerByPhone(phone: string): Customer | undefined {
-  const digits = phone.replace(/\D/g, "").replace(/^0+/, "");
+  const digits = normalizePhone(phone);
   const exact = getCustomer(digits);
   if (exact) return exact;
   const local = digits.length === 12 && digits.startsWith("91") ? digits.slice(2) : digits;
   if (local.length !== 10) return undefined;
-  const byChat = getCustomer(`91${local}`) ?? getCustomer(local);
+  const byChat = getCustomer(local); // saved without 91 by older versions
   if (byChat) return byChat;
   const byContact = getDb()
     .prepare("SELECT * FROM customers WHERE contact_phone IN (?, ?, ?) LIMIT 2")
