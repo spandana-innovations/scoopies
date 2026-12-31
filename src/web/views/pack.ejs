@@ -10,6 +10,7 @@
     function nextAction(o) {
       // Unpaid pay-at-counter pickup: packing can start before payment.
       if (o.status === ORDER_STATUS.PENDING_PAYMENT) return { to: ORDER_STATUS.PREPARING, label: "▶ Start packing" };
+      if (o.status === ORDER_STATUS.PAID && o.aggregator_id) return { to: ORDER_STATUS.PREPARING, label: "▶ Accept & pack" };
       if (o.status === ORDER_STATUS.PAID) return { to: ORDER_STATUS.PREPARING, label: "▶ Start packing" };
       if (o.status === ORDER_STATUS.PREPARING)
         return o.fulfilment_type === 'delivery'
@@ -36,15 +37,18 @@
             <div class="kds-card-top">
               <a href="/orders/<%= o.id %>" class="kds-id">#<%= o.id %></a>
               <span class="pill-group">
+                <% if (o.source === 'swiggy') { %><span class="pill pill-swiggy">Swiggy <%= o.external_ref %></span><% } else { %>
                 <span class="pill <%= o.fulfilment_type === 'delivery' ? 'pill-deliver' : 'pill-pickup' %>">
                   <%= o.fulfilment_type === 'delivery' ? '🛵 Delivery' : '🏪 Pickup' %>
                 </span>
+                <% } %>
                 <% if (o.status === ORDER_STATUS.PENDING_PAYMENT) { %>
                   <span class="pill pill-unpaid" title="Customer pays at the counter on collection">💵 Pay at counter</span>
                 <% } %>
               </span>
             </div>
             <div class="kds-cust"><%= o.customer_name || o.customer_wa_id %></div>
+            <% if (o.sync_error) { %><p class="warn-inline">⚠️ <%= o.sync_error %>. Update the Swiggy app.</p><% } %>
             <ul class="kds-items">
               <% o.items.forEach(function(it) { %>
                 <li><span class="kds-q"><%= it.quantity %>×</span> <%= it.product_name %></li>

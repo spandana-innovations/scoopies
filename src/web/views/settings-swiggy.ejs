@@ -1,0 +1,56 @@
+<%- include('partials/head') %>
+<%- include('partials/nav') %>
+<main class="container">
+  <%- include('partials/settings-nav') %>
+  <%- include('partials/flash') %>
+
+  <section class="panel">
+    <h2>🛍️ Swiggy keys</h2>
+    <p class="muted">Automatic orders:
+      <% if (connected) { %><strong style="color:var(--ok);">On</strong><% } else { %><strong style="color:var(--danger);">Off</strong>. You can still add Swiggy orders by hand.<% } %>
+    </p>
+    <p>Swiggy doesn't give API keys to individual shops. Orders come through an approved partner, <strong>UrbanPiper</strong>, so the keys below are the ones UrbanPiper gives you.</p>
+
+    <form method="post" action="/settings/swiggy" class="settings-form">
+      <input type="hidden" name="_csrf" value="<%= csrfToken %>" />
+      <label>API username
+        <input name="username" value="<%= cfg.username %>" autocomplete="off" />
+      </label>
+      <label>API key <span class="muted"><%= cfg.apiKey ? '(set; leave blank to keep)' : '(not set)' %></span>
+        <input type="password" name="api_key" value="" placeholder="<%= cfg.apiKey ? '••••••••••••' : 'paste API key' %>" autocomplete="new-password" />
+      </label>
+      <label>Business ID
+        <input name="biz_id" value="<%= cfg.bizId %>" autocomplete="off" />
+      </label>
+      <div class="full">
+        <label class="inline"><input type="checkbox" name="enabled" <%= cfg.enabled ? 'checked' : '' %> /> Receive Swiggy orders automatically</label>
+      </div>
+      <button class="btn btn-primary">Save Swiggy settings</button>
+    </form>
+  </section>
+
+  <section class="panel">
+    <h2>How to connect</h2>
+    <ol class="steps">
+      <li>Ask UrbanPiper (<a href="mailto:pos.support@urbanpiper.com">pos.support@urbanpiper.com</a>) to connect your Swiggy outlet to your own system.</li>
+      <li>Enter the username, API key and Business ID they send you, then switch on automatic orders.</li>
+      <li>Give them this address for the <code>order_placed</code> and <code>order_status_update</code> events:
+        <div class="copy-row"><input id="hookUrl" readonly value="<%= webhookUrl %>" aria-label="Webhook address" /><button type="button" class="btn btn-sm" data-copy="hookUrl">Copy</button></div>
+      </li>
+      <li>Ask them to send this secret with every call, as a header named <code><%= tokenHeader %></code>. Keep it private; anyone who has it could send fake orders.
+        <div class="copy-row"><input id="hookToken" type="password" readonly value="<%= token %>" aria-label="Webhook secret" autocomplete="off" /><button type="button" class="btn btn-sm" data-copy="hookToken">Copy</button></div>
+      </li>
+      <li>Use each product's SKU as its item ID in UrbanPiper, so stock is reduced for the right product.</li>
+    </ol>
+  </section>
+</main>
+<script>
+  document.querySelectorAll('[data-copy]').forEach(function (b) {
+    b.addEventListener('click', function () {
+      navigator.clipboard.writeText(document.getElementById(b.dataset.copy).value)
+        .then(function () { b.textContent = 'Copied'; }, function () { b.textContent = 'Copy failed'; })
+        .then(function () { setTimeout(function () { b.textContent = 'Copy'; }, 1500); });
+    });
+  });
+</script>
+<%- include('partials/foot') %>

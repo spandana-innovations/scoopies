@@ -19,6 +19,24 @@ export const ALLOWED_TRANSITIONS: Record<OrderStatus, OrderStatus[]> = {
   [ORDER_STATUS.CANCELLED]: [],
 };
 
+/** How far along a status is, for ignoring late or repeated updates. */
+export const STATUS_RANK: Record<OrderStatus, number> = {
+  [ORDER_STATUS.PENDING_PAYMENT]: 0,
+  [ORDER_STATUS.PAID]: 1,
+  [ORDER_STATUS.PREPARING]: 2,
+  [ORDER_STATUS.READY_FOR_PICKUP]: 3,
+  [ORDER_STATUS.OUT_FOR_DELIVERY]: 3,
+  [ORDER_STATUS.COMPLETED]: 4,
+  [ORDER_STATUS.CANCELLED]: 5,
+};
+
+/** Statuses staff can move an order to. Swiggy orders are always collected by its rider. */
+export function nextStatuses(order: { status: OrderStatus; source: string }): OrderStatus[] {
+  return ALLOWED_TRANSITIONS[order.status].filter(
+    (s) => s !== ORDER_STATUS.CANCELLED && !(order.source === "swiggy" && s === ORDER_STATUS.OUT_FOR_DELIVERY)
+  );
+}
+
 export function canTransition(from: OrderStatus, to: OrderStatus): boolean {
   return ALLOWED_TRANSITIONS[from]?.includes(to) ?? false;
 }

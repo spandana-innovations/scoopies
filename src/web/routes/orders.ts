@@ -6,7 +6,7 @@ import {
   FULFILMENT_TYPE,
   type OrderStatus,
 } from "../../domain/types";
-import { ALLOWED_TRANSITIONS } from "../../domain/status";
+import { nextStatuses } from "../../domain/status";
 import {
   listOrders,
   getOrderWithItems,
@@ -20,6 +20,7 @@ import { listDeliveryStaff } from "../../db/deliveryStaff";
 import { conversation } from "../../db/messages";
 import { getCustomer, findCustomerByPhone } from "../../db/customers";
 import { listProducts, getProduct } from "../../db/products";
+import { checkItems, pickerProducts, readItems, type PickedItem } from "../itemPicker";
 import { formatMoney } from "../../utils/money";
 import {
   advanceStatus,
@@ -63,7 +64,7 @@ ordersRouter.get("/orders", (req, res) => {
     orders,
     counts: orderCounts(),
     filter,
-    ALLOWED_TRANSITIONS,
+    nextStatuses,
     ORDER_STATUS,
   });
 });
@@ -93,7 +94,7 @@ interface NewOrderForm {
   customer_email: string;
   fulfilment_type: string;
   delivery_address: string;
-  items: { id: number; qty: number }[];
+  items: PickedItem[];
 }
 
 /** Renders the form; on an error it keeps everything staff already entered. */
@@ -106,17 +107,7 @@ function renderNewOrder(
     title: "New order",
     flash,
     form,
-    // Only what can actually be sold right now.
-    products: listProducts()
-      .filter((p) => p.stock > 0)
-      .map((p) => ({
-        id: p.id,
-        no: p.item_number,
-        name: p.name,
-        category: p.category,
-        price: p.price_paise,
-        stock: p.stock,
-      })),
+    products: pickerProducts(),
   });
 }
 
@@ -143,20 +134,6 @@ ordersRouter.get("/orders/new", (req, res) => {
 
 ordersRouter.post("/orders/new", async (req, res) => {
   const b = req.body as Record<string, string>;
-  const list = (v: unknown): string[] => (Array.isArray(v) ? v : v === undefined ? [] : [v]).map(String);
-  const pids = list(req.body.pid);
-  const qtys = list(req.body.qty);
-
-  // Merge repeats so the stock check below sees the full quantity per product.
-  const wanted = new Map<number, number>();
-  pids.forEach((pid, i) => {
-    const id = Number(pid);
-    const qty = Number(qtys[i]);
-    if (Number.isInteger(id) && Number.isInteger(qty) && qty > 0) {
-      wanted.set(id, (wanted.get(id) ?? 0) + qty);
-    }
-  });
-
   const form: NewOrderForm = {
     selected_wa_id: b.selected_wa_id || "",
     customer_wa_id: b.customer_wa_id || "",
@@ -164,7 +141,7 @@ ordersRouter.post("/orders/new", async (req, res) => {
     customer_email: (b.customer_email || "").trim(),
     fulfilment_type: b.fulfilment_type || "",
     delivery_address: (b.delivery_address || "").trim(),
-    items: [...wanted].map(([id, qty]) => ({ id, qty })),
+    items: readItems(req.body),
   };
   const fail = (message: string) => {
     res.status(400);
@@ -173,20 +150,12 @@ ordersRouter.post("/orders/new", async (req, res) => {
 
   const phone = form.customer_wa_id.replace(/[^\d]/g, "");
   if (!phone) return fail("A customer phone number is required.");
-  if (wanted.size === 0) return fail("Add at least one item to the order.");
-
-  // Stock may have sold since the page was opened, so check it again here.
-  const lines: { productRef: string; name: string; quantity: number }[] = [];
-  const problems: string[] = [];
-  for (const [id, qty] of wanted) {
-    const p = getProduct(id);
-    if (!p || p.is_active !== 1 || p.stock <= 0) problems.push(`${p?.name ?? "An item"} is no longer available`);
-    else if (qty > p.stock) problems.push(`only ${p.stock} × ${p.name} left`);
-    else lines.push({ productRef: p.sku, name: p.name, quantity: qty });
-  }
-  if (problems.length > 0) {
-    return fail(`Stock has changed: ${problems.join("; ")}. The items below are updated. Please check and create the order again.`);
-  }
+  const problem = checkItems(form.items);
+  if (problem) return fail(problem);
+  const lines = form.items.map(({ id, qty }) => {
+    const p = getProduct(id)!;
+    return { productRef: p.sku, name: p.name, quantity: qty };
+  });
 
   // Reuse the existing customer's chat id so their order history stays together
   // and the payment prompt reaches their WhatsApp chat.
@@ -232,9 +201,6 @@ ordersRouter.get("/orders/:id", (req, res) => {
     res.status(404).render("error", { title: "Not found", message: "Order not found" });
     return;
   }
-  const nextStatuses = (ALLOWED_TRANSITIONS[order.status] || []).filter(
-    (s) => s !== ORDER_STATUS.CANCELLED
-  );
   const flash = req.session.flash;
   req.session.flash = undefined;
   // Delivery quotes are computed on demand and stashed for one render.
@@ -242,14 +208,15 @@ ordersRouter.get("/orders/:id", (req, res) => {
   const deliveryQuotes = dq && dq.id === order.id ? dq.quotes : null;
   req.session.deliveryQuotes = undefined;
   const editable =
+    order.source !== "swiggy" &&
     order.status !== ORDER_STATUS.COMPLETED && order.status !== ORDER_STATUS.CANCELLED;
   res.render("order", {
     title: `Order #${order.id}`,
     order,
     customer: getCustomer(order.customer_wa_id),
-    nextStatuses,
+    nextStatuses: nextStatuses(order),
     deliveryStaff: listDeliveryStaff(),
-    messages: conversation(order.customer_wa_id, 40),
+    messages: order.source === "swiggy" ? [] : conversation(order.customer_wa_id, 40),
     deliveryQuotes,
     editable,
     products: editable ? listProducts() : [],
@@ -285,7 +252,8 @@ ordersRouter.post("/orders/:id/resend-qr", async (req, res) => {
 ordersRouter.post("/orders/:id/status", async (req, res) => {
   const to = (req.body.status as OrderStatus) ?? "";
   await runAction(req, res, async (id) => {
-    await advanceStatus(id, to);
+    const order = await advanceStatus(id, to);
+    if (order.sync_error) throw new Error(`Order updated here, but ${order.sync_error}. Update it in the Swiggy app too.`);
     return `Order moved to ${to.replace(/_/g, " ")}.`;
   });
 });
@@ -347,8 +315,8 @@ ordersRouter.post("/orders/:id/delivery-choose", (req, res) => {
 // Cancel.
 ordersRouter.post("/orders/:id/cancel", async (req, res) => {
   await runAction(req, res, async (id) => {
-    await cancelOrder(id);
-    return "Order cancelled — customer notified.";
+    const order = await cancelOrder(id);
+    return order.source === "swiggy" ? "Swiggy order cancelled. Stock restored." : "Order cancelled — customer notified.";
   });
 });
 

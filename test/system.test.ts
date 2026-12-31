@@ -414,3 +414,140 @@ test("low stock: owner is told once when an item drops below 5, and again when i
     setMessenger(old);
   }
 });
+
+import http from "node:http";
+import type { AddressInfo } from "node:net";
+import Database from "better-sqlite3";
+import { createServer } from "../src/web/server";
+import { migrate } from "../src/db/schema";
+import { ensureToken, updateSwiggyConfig } from "../src/swiggy/config";
+import { createManual } from "../src/swiggy/service";
+import { findSwiggyOrder } from "../src/db/orders";
+
+/** Runs with the real webhook endpoint, a stand-in UrbanPiper, and no way to message WhatsApp unnoticed. */
+async function withSwiggy(
+  run: (ctx: {
+    hook: (body: unknown, token?: string) => Promise<number>;
+    pushed: { url: string; auth: string; biz: string; body: { new_status: string } }[];
+    api: { ok: boolean };
+    whatsapp: string[];
+  }) => Promise<void>
+): Promise<void> {
+  const realFetch = globalThis.fetch;
+  const old = getMessenger();
+  const whatsapp: string[] = [];
+  setMessenger({ isReady: () => true, sendText: async (to) => void whatsapp.push(to), sendImage: async (to) => void whatsapp.push(to), sendDocument: async (to) => void whatsapp.push(to) });
+  const pushed: Parameters<typeof run>[0]["pushed"] = [];
+  const api = { ok: true };
+  updateSwiggyConfig({ enabled: "on", username: "shop", api_key: "k3y", biz_id: "77" });
+  const token = ensureToken();
+  const server = http.createServer(createServer()).listen(0);
+  const base = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
+  globalThis.fetch = (async (url: string, init: RequestInit) => {
+    const h = init.headers as Record<string, string>;
+    pushed.push({ url, auth: h.Authorization, biz: h["X-UPR-Biz-Id"], body: JSON.parse(String(init.body)) });
+    return new Response("{}", { status: api.ok ? 200 : 400 });
+  }) as typeof fetch;
+  try {
+    await run({
+      pushed, api, whatsapp,
+      hook: async (body, t = token) =>
+        (await realFetch(`${base}/webhooks/swiggy`, { method: "POST", headers: { "Content-Type": "application/json", "X-Scoopies-Token": t }, body: JSON.stringify(body) })).status,
+    });
+  } finally {
+    globalThis.fetch = realFetch;
+    setMessenger(old);
+    server.close();
+    updateSwiggyConfig({ username: "", biz_id: "" });
+  }
+}
+
+const relay = (id: number, ref: string, sku: string, quantity = 2, channel = "swiggy") => ({
+  customer: { name: "Asha", phone: "+910000000000" },
+  order: {
+    details: { id, channel, order_total: 125.5, instructions: "No cone", ext_platforms: [{ id: ref, name: "swiggy" }] },
+    items: [{ id: 1, title: "Swig Scoop", merchant_id: sku, price: 60, quantity, options_to_add: [{ title: "Nuts", price: 5, quantity: 1 }] }],
+  },
+});
+
+test("Swiggy automatic: relayed order is stored paid, takes stock once, and status flows both ways", async () => {
+  createProduct({ sku: "SWG", name: "Swig Scoop", price_paise: 5000, stock: 20 });
+  const stock = () => getProductBySku("SWG")!.stock;
+  await withSwiggy(async ({ hook, pushed, whatsapp }) => {
+    assert.equal(await hook(relay(9001, "S-1", "SWG"), "wrong"), 401, "needs the token");
+    assert.equal(findSwiggyOrder({ externalRef: "S-1" }), undefined);
+
+    assert.equal(await hook(relay(9001, "S-1", "SWG")), 200);
+    assert.equal(await hook(relay(9001, "S-1", "SWG")), 200, "retry is accepted");
+    assert.equal(stock(), 18, "but only counted once");
+    const o = getOrderWithItems(findSwiggyOrder({ aggregatorId: "9001" })!.id)!;
+    assert.equal(o.status, ORDER_STATUS.PAID);
+    assert.equal(o.total_paise, 12550);
+    assert.equal(o.items[0].product_name, "Swig Scoop (Nuts)");
+    assert.equal(o.items[0].unit_price_paise, 6500);
+
+    await advanceStatus(o.id, ORDER_STATUS.PREPARING);
+    assert.equal(pushed[0].url, "https://pos-int.urbanpiper.com/external/api/v1/orders/9001/status/");
+    assert.equal(pushed[0].auth, "apikey shop:k3y"); assert.equal(pushed[0].biz, "77");
+    assert.equal(pushed[0].body.new_status, "Acknowledged");
+    await hook({ order_id: 9001, new_state: "Acknowledged" });
+    assert.equal(getOrderWithItems(o.id)!.status, ORDER_STATUS.PREPARING, "echo changes nothing");
+    await hook({ order_id: "9001", new_state: "Completed" });
+    assert.equal(getOrderWithItems(o.id)!.status, ORDER_STATUS.COMPLETED);
+    assert.equal(pushed.length, 1, "Swiggy's own updates aren't sent back to it");
+
+    await hook(relay(9002, "S-2", "SWG"));
+    await hook({ order_id: 9002, new_state: "Cancelled" });
+    assert.equal(findSwiggyOrder({ aggregatorId: "9002" })!.status, ORDER_STATUS.CANCELLED);
+    assert.equal(stock(), 18, "cancelled stock returned");
+    await hook(relay(9002, "S-2", "SWG"));
+    assert.equal(findSwiggyOrder({ aggregatorId: "9002" })!.status, ORDER_STATUS.CANCELLED, "late retry doesn't revive it");
+
+    assert.equal(await hook({ order_id: 555, new_state: "Completed" }), 404, "unknown order is retried");
+    assert.equal(await hook({ hello: 1 }), 422);
+    assert.equal(await hook(relay(9003, "Z-1", "SWG", 1, "zomato")), 422);
+    assert.deepEqual(whatsapp, [], "Swiggy customers are never messaged");
+  });
+});
+
+test("Swiggy: failed updates are shown, and a failed cancel leaves the order alone", async () => {
+  await withSwiggy(async ({ hook, api }) => {
+    await hook(relay(9010, "S-10", "SWG"));
+    const o = findSwiggyOrder({ externalRef: "S-10" })!;
+    const before = getProductBySku("SWG")!.stock;
+    api.ok = false;
+    await assert.rejects(() => cancelOrder(o.id), /Swiggy app/);
+    assert.equal(getOrderWithItems(o.id)!.status, ORDER_STATUS.PAID);
+    assert.equal(getProductBySku("SWG")!.stock, before);
+    assert.match((await advanceStatus(o.id, ORDER_STATUS.PREPARING)).sync_error ?? "", /accepted/);
+    api.ok = true;
+    assert.equal((await advanceStatus(o.id, ORDER_STATUS.READY_FOR_PICKUP)).sync_error, null);
+    assert.equal((await cancelOrder(o.id)).status, ORDER_STATUS.CANCELLED);
+  });
+});
+
+test("Swiggy manual: no push, no duplicates, and a later automatic copy links up", async () => {
+  await withSwiggy(async ({ hook, pushed, whatsapp }) => {
+    const p = getProductBySku("SWG")!;
+    const o = createManual({ externalRef: "M-1", items: [{ id: p.id, qty: 1 }] });
+    assert.equal(o.total_paise, 5000);
+    assert.throws(() => createManual({ externalRef: "M-1", items: [{ id: p.id, qty: 1 }] }), /already here/);
+    await advanceStatus(o.id, ORDER_STATUS.PREPARING);
+    assert.equal(pushed.length, 0);
+    await hook(relay(9020, "M-1", "SWG"));
+    assert.equal(getOrderWithItems(o.id)!.aggregator_id, "9020");
+    assert.equal(getProductBySku("SWG")!.stock, p.stock - 1);
+    assert.deepEqual(whatsapp, []);
+  });
+});
+
+test("upgrading an existing database keeps its orders and marks them as shop orders", () => {
+  const db = new Database(":memory:");
+  migrate(db);
+  db.exec("DROP INDEX idx_orders_external_ref; DROP INDEX idx_orders_aggregator_id");
+  for (const c of ["source", "external_ref", "aggregator_id", "sync_error"]) db.exec(`ALTER TABLE orders DROP COLUMN ${c}`);
+  db.exec("INSERT INTO orders (customer_wa_id) VALUES ('91'), ('92')");
+  migrate(db);
+  migrate(db);
+  assert.deepEqual(db.prepare("SELECT source FROM orders").all(), [{ source: "shop" }, { source: "shop" }]);
+});

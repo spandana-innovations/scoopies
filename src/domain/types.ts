@@ -82,6 +82,10 @@ export interface Order {
   paid_at: string | null;
   completed_at: string | null;
   stock_committed_at: string | null;
+  source: "shop" | "swiggy"; // shop = WhatsApp or keyed in by staff
+  external_ref: string | null; // Swiggy's order number
+  aggregator_id: string | null; // UrbanPiper's id; null when typed in by staff
+  sync_error: string | null; // set when Swiggy couldn't be told about a status
 }
 
 export interface Customer {
