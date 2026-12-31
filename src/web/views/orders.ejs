@@ -6,7 +6,7 @@
     <div>
       <div class="eyebrow">Live orders</div>
       <h1>Order board</h1>
-      <p class="sub">Everything coming in from WhatsApp, in one scoop. <a href="/orders/deleted" class="muted-link">Deleted orders →</a></p>
+      <p class="sub">Everything coming in from WhatsApp, Swiggy and the counter, in one scoop. <a href="/orders/deleted" class="muted-link">Deleted orders →</a></p>
     </div>
     <a class="btn btn-primary" href="/orders/new">＋ New order</a>
   </div>
@@ -25,6 +25,7 @@
     <a class="chip <%= filter === 'preparing' ? 'chip-on' : '' %>" href="/orders?status=preparing">Preparing</a>
     <a class="chip <%= filter === 'completed' ? 'chip-on' : '' %>" href="/orders?status=completed">Completed</a>
     <a class="chip <%= filter === 'all' ? 'chip-on' : '' %>" href="/orders?status=all">All</a>
+    <a class="chip" href="/swiggy">Swiggy</a>
   </div>
 
   <% if (orders.length === 0) { %>
@@ -32,11 +33,11 @@
   <% } else { %>
     <div class="order-grid">
       <% orders.forEach(function(o) {
-           var nexts = (ALLOWED_TRANSITIONS[o.status] || []).filter(function(s){ return s !== ORDER_STATUS.CANCELLED; }); %>
+           var nexts = nextStatuses(o); %>
         <div class="order-card">
           <a class="order-card-link" href="/orders/<%= o.id %>">
             <div class="order-card-top">
-              <span class="order-id">#<%= o.id %></span>
+              <span class="order-id">#<%= o.id %><% if (o.source === 'swiggy') { %> <span class="pill pill-swiggy">Swiggy</span><% } %></span>
               <span class="badge status-<%= o.status %>"><%= statusLabel(o.status) %></span>
             </div>
             <div class="order-cust"><%= o.customer_name || o.customer_wa_id %></div>

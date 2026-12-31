@@ -1,0 +1,74 @@
+<%- include('partials/head') %>
+<%- include('partials/nav') %>
+<main class="container">
+  <div class="page-head">
+    <div>
+      <div class="eyebrow">Delivery platform</div>
+      <h1>Swiggy orders</h1>
+      <p class="sub">
+        <% if (connected) { %>Automatic orders are on. New Swiggy orders appear here by themselves.
+        <% } else { %>Automatic orders are off. Add each order by hand<% if (isAdmin) { %>, or <a href="/settings/swiggy">connect Swiggy in Settings</a><% } %>.<% } %>
+      </p>
+    </div>
+    <a class="btn btn-primary" href="/swiggy/new">＋ Add Swiggy order</a>
+  </div>
+  <%- include('partials/flash') %>
+
+  <% if (active.length === 0) { %>
+    <p class="empty">No active Swiggy orders.</p>
+  <% } else { %>
+    <div class="order-grid">
+      <% active.forEach(function(o) {
+           var act = o.status === ORDER_STATUS.PAID ? { to: ORDER_STATUS.PREPARING, label: o.aggregator_id ? '▶ Accept & pack' : '▶ Start packing' }
+             : o.status === ORDER_STATUS.PREPARING ? { to: ORDER_STATUS.READY_FOR_PICKUP, label: '✅ Mark ready' }
+             : { to: ORDER_STATUS.COMPLETED, label: '✓ Picked up' }; %>
+        <div class="order-card">
+          <a class="order-card-link" href="/orders/<%= o.id %>">
+            <div class="order-card-top">
+              <span class="order-id"><%= o.external_ref %></span>
+              <span class="badge status-<%= o.status %>"><%= o.status === ORDER_STATUS.PAID ? 'New' : statusLabel(o.status) %></span>
+            </div>
+            <div class="order-cust">Order #<%= o.id %><% if (o.customer_name && o.customer_name.indexOf('Swiggy #') !== 0) { %> · <%= o.customer_name %><% } %></div>
+            <ul class="order-items">
+              <% o.items.forEach(function(it) { %><li><%= it.quantity %> × <%= it.product_name %><% if (it.product_id == null) { %> <span class="warn-inline">not in your products</span><% } %></li><% }) %>
+            </ul>
+            <% if (o.note) { %><p class="note">Note: <%= o.note %></p><% } %>
+          </a>
+          <% if (o.sync_error) { %><p class="warn-inline">⚠️ <%= o.sync_error %>. Update the Swiggy app.</p><% } %>
+          <div class="order-card-bot">
+            <strong><%= formatMoney(o.total_paise) %></strong>
+            <form method="post" action="/orders/<%= o.id %>/status">
+              <input type="hidden" name="_csrf" value="<%= csrfToken %>" />
+              <input type="hidden" name="status" value="<%= act.to %>" />
+              <input type="hidden" name="redirect" value="/swiggy" />
+              <button class="btn btn-sm btn-primary"><%= act.label %></button>
+            </form>
+          </div>
+        </div>
+      <% }) %>
+    </div>
+  <% } %>
+
+  <% if (past.length) { %>
+    <section class="panel" style="margin-top:1.4rem;">
+      <h2>Past Swiggy orders</h2>
+      <div class="table-scroll">
+        <table class="grid-table">
+          <thead><tr><th>Swiggy no.</th><th>Items</th><th>Status</th><th class="r">Total</th><th>Created</th></tr></thead>
+          <tbody>
+            <% past.forEach(function(o){ %>
+              <tr>
+                <td><a href="/orders/<%= o.id %>"><%= o.external_ref %></a></td>
+                <td><%= o.items.map(function(it){ return it.quantity + ' × ' + it.product_name; }).join(', ') %></td>
+                <td><span class="badge status-<%= o.status %>"><%= statusLabel(o.status) %></span></td>
+                <td class="r"><%= formatMoney(o.total_paise) %></td>
+                <td class="muted"><%= o.created_at %></td>
+              </tr>
+            <% }) %>
+          </tbody>
+        </table>
+      </div>
+    </section>
+  <% } %>
+</main>
+<%- include('partials/foot') %>

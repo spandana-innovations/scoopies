@@ -19,7 +19,7 @@ import { getMessenger } from "../whatsapp/registry";
 import { verifyWebhookSignature, extractPaidOrder } from "../payments/razorpay";
 import { securityWarnings } from "../security";
 import { listLowStock } from "../db/products";
-import { getOrder } from "../db/orders";
+import { getOrder, listOrders } from "../db/orders";
 import { markPaid } from "../services/orderService";
 import { authRouter } from "./auth";
 import { csrf } from "./csrf";
@@ -33,6 +33,7 @@ import { reportsRouter } from "./routes/reports";
 import { chatRouter } from "./routes/chat";
 import { packRouter } from "./routes/pack";
 import { whatsappRouter } from "./routes/whatsapp";
+import { swiggyRouter, swiggyWebhookRouter } from "./routes/swiggy";
 
 /**
  * Ensures there is at least one admin. On a fresh database this creates the
@@ -138,6 +139,8 @@ export function createServer(): express.Express {
     }
   );
 
+  app.use(swiggyWebhookRouter);
+
   app.use(
     session({
       secret: config.sessionSecret,
@@ -169,6 +172,9 @@ export function createServer(): express.Express {
     res.locals.path = req.path;
     res.locals.lowStockThreshold = settings.lowStockThreshold();
     res.locals.lowStock = req.session.userId ? listLowStock(settings.lowStockThreshold()) : [];
+    res.locals.swiggyWaiting = req.session.userId
+      ? listOrders({ source: "swiggy", status: "paid" }).map((o) => ({ id: o.id, ref: o.external_ref }))
+      : [];
     res.locals.securityWarnings = req.session.role === "admin" ? securityWarnings() : [];
     next();
   });
@@ -185,6 +191,7 @@ export function createServer(): express.Express {
 
   app.use(authRouter);
   app.use(ordersRouter);
+  app.use(swiggyRouter);
   app.use(packRouter);
   app.use(whatsappRouter);
   app.use(productsRouter);

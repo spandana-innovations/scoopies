@@ -15,6 +15,7 @@ import {
 } from "../../db/users";
 import * as settings from "../../services/settings";
 import { deliveryConfig, updateDeliveryConfig } from "../../delivery/config";
+import { TOKEN_HEADER, ensureToken, swiggyConfig, swiggyConnected, updateSwiggyConfig } from "../../swiggy/config";
 import { importCatalogue } from "../../services/catalogueImport";
 import { IDEAL_CATALOGUE_CSV } from "../../data/idealCatalogue";
 
@@ -199,6 +200,31 @@ settingsRouter.post("/settings/delivery", (req, res) => {
   logger.info("Delivery settings updated");
   req.session.flash = { type: "success", message: "Delivery settings saved." };
   res.redirect("/settings/delivery");
+});
+
+// ─── Swiggy (via UrbanPiper) ────────────────────────────────────────────────
+settingsRouter.get("/settings/swiggy", (req, res) => {
+  const base = process.env.DOMAIN ? `https://${process.env.DOMAIN}` : `${req.protocol}://${req.get("host")}`;
+  res.render("settings-swiggy", {
+    title: "Swiggy",
+    token: ensureToken(),
+    cfg: swiggyConfig(),
+    connected: swiggyConnected(),
+    webhookUrl: `${base}/webhooks/swiggy`,
+    tokenHeader: TOKEN_HEADER,
+    flash: takeFlash(req),
+  });
+});
+
+settingsRouter.post("/settings/swiggy", (req, res) => {
+  try {
+    updateSwiggyConfig(req.body as Record<string, string>);
+    req.session.flash = { type: "success", message: "Swiggy settings saved." };
+  } catch (err) {
+    req.session.flash = { type: "error", message: err instanceof Error ? err.message : "Could not save." };
+  }
+  logger.info("Swiggy settings updated");
+  res.redirect("/settings/swiggy");
 });
 
 // ─── Bulk product import ────────────────────────────────────────────────────

@@ -20,6 +20,8 @@ import { createPaymentLink, createQrCode } from "../payments/razorpay";
 import { buildInvoicePdf, invoiceNumber } from "./invoice";
 import { getMessenger } from "../whatsapp/registry";
 import type { IncomingOrder } from "../whatsapp/types";
+import { pushStatus } from "../swiggy/urbanpiper";
+import { swiggyConnected } from "../swiggy/config";
 
 /**
  * Resolves an incoming WhatsApp cart into a stored order (status: Pending
@@ -247,7 +249,8 @@ async function sendInvoice(order: OrderWithItems): Promise<void> {
  */
 export async function advanceStatus(
   orderId: number,
-  to: OrderStatus
+  to: OrderStatus,
+  opts?: { fromSwiggy?: boolean }
 ): Promise<OrderWithItems> {
   const order = requireOrder(orderId);
 
@@ -290,15 +293,33 @@ export async function advanceStatus(
     await sendInvoice(requireOrder(orderId));
   }
 
+  if (!opts?.fromSwiggy) await tellSwiggy(order, to);
   await notifyStatus(orderId, to);
   return requireOrder(orderId);
 }
 
 /** Cancels an order. If it had already been paid, stock is restored. */
-export async function cancelOrder(orderId: number): Promise<OrderWithItems> {
+export async function cancelOrder(
+  orderId: number,
+  opts?: { fromSwiggy?: boolean }
+): Promise<OrderWithItems> {
   const order = requireOrder(orderId);
   if (isTerminal(order.status)) {
     throw new Error(`Order #${orderId} is already ${STATUS_LABELS[order.status]}`);
+  }
+
+  // Swiggy must agree first, or a rider could still arrive for a cancelled order.
+  if (order.aggregator_id && !opts?.fromSwiggy) {
+    try {
+      if (!swiggyConnected()) throw new Error("Swiggy is not connected");
+      await pushStatus(order.aggregator_id, "Cancelled");
+    } catch (err) {
+      logger.error({ err, orderId }, "Swiggy cancel failed");
+      throw new Error("Swiggy didn't accept the cancellation, so the order is unchanged. Cancel it in the Swiggy app.");
+    }
+    // Swiggy may have confirmed by webhook while we waited.
+    const now = requireOrder(orderId);
+    if (isTerminal(now.status)) return now;
   }
 
   // Restore stock if it was ever committed — that's true for paid orders and
@@ -310,6 +331,28 @@ export async function cancelOrder(orderId: number): Promise<OrderWithItems> {
 
   await notifyStatus(orderId, ORDER_STATUS.CANCELLED);
   return requireOrder(orderId);
+}
+
+/**
+ * Passes a status on to Swiggy for relayed orders. A failure doesn't block the
+ * kitchen; it's shown on the order so staff can update the Swiggy app by hand.
+ */
+async function tellSwiggy(order: OrderWithItems, to: OrderStatus): Promise<void> {
+  if (!order.aggregator_id) return;
+  const status =
+    to === ORDER_STATUS.PREPARING ? "Acknowledged" : to === ORDER_STATUS.READY_FOR_PICKUP ? "Food Ready" : null;
+  if (!status) return; // only Swiggy can mark its orders delivered
+  try {
+    if (!swiggyConnected()) throw new Error("Swiggy is not connected");
+    await pushStatus(order.aggregator_id, status);
+    ordersRepo.setSyncError(order.id, null);
+  } catch (err) {
+    logger.error({ err, orderId: order.id, status }, "Swiggy status update failed");
+    ordersRepo.setSyncError(
+      order.id,
+      status === "Acknowledged" ? "Swiggy doesn't know this order is accepted" : "Swiggy doesn't know this order is ready"
+    );
+  }
 }
 
 export function setFulfilment(
@@ -387,6 +430,7 @@ export interface EditItemSpec {
  */
 export function updateOrderItems(orderId: number, items: EditItemSpec[]): OrderWithItems {
   const order = requireOrder(orderId);
+  if (order.source === "swiggy") throw new Error("Swiggy orders can't be edited here.");
   if (order.status === ORDER_STATUS.COMPLETED || order.status === ORDER_STATUS.CANCELLED) {
     throw new Error(`Can't edit items on a ${STATUS_LABELS[order.status]} order.`);
   }
@@ -440,7 +484,7 @@ function isPayAtCounter(order: { payment_method: string | null }): boolean {
  * first (atomically), so concurrent calls — e.g. "start packing" racing with
  * "mark paid" — can never double-deduct.
  */
-function commitStock(order: OrderWithItems): void {
+export function commitStock(order: OrderWithItems): void {
   if (!ordersRepo.markStockCommitted(order.id)) return; // already committed
   changeStock(itemDeltas(order, -1));
 }
@@ -483,7 +527,7 @@ export function changeStock(changes: StockDelta[]): void {
 
 async function notifyStatus(orderId: number, status: OrderStatus): Promise<void> {
   const order = ordersRepo.getOrder(orderId);
-  if (!order) return;
+  if (!order || order.source === "swiggy") return; // Swiggy tells its own customers
 
   let message = customerNotification(status, {
     orderId,

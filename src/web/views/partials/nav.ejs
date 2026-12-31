@@ -6,6 +6,8 @@
   <nav class="mainnav">
     <a href="/pack" class="hl <%= path.startsWith('/pack') ? 'active' : '' %>"><span class="ic">📦</span> Packing</a>
     <a href="/orders" class="hl <%= (path.startsWith('/orders') || path.startsWith('/archive')) && path !== '/orders/new' ? 'active' : '' %>"><span class="ic">🧾</span> Orders</a>
+    <% var waiting = typeof swiggyWaiting !== 'undefined' ? swiggyWaiting : []; %>
+    <a href="/swiggy" class="hl <%= path.startsWith('/swiggy') ? 'active' : '' %>"><span class="ic">🛍️</span> Swiggy <span class="nav-n" id="swiggyN" title="New Swiggy orders" <%= waiting.length ? '' : 'hidden' %>><%= waiting.length %></span></a>
     <a href="/staff" class="hl <%= path.startsWith('/staff') ? 'active' : '' %>"><span class="ic">🛵</span> Delivery</a>
     <span class="nav-div"></span>
     <a href="/customers" class="<%= path.startsWith('/customers') || path.startsWith('/chat') ? 'active' : '' %>"><span class="ic">👥</span> Customers</a>
@@ -56,6 +58,7 @@
      // Always a real page one level up, so Back never lands on a submitted form.
      var parent = /^\/customers\/./.test(path) ? '/customers'
        : /^\/chat\/./.test(path) ? path.replace('/chat/', '/customers/').split('/').slice(0, 3).join('/')
+       : path === '/swiggy/new' ? '/swiggy'
        : '/orders'; %>
   <div class="backbar"><a class="btn btn-sm" id="backBtn" href="<%= parent %>">← Back</a></div>
   <% if (/^\/orders\/./.test(path)) { %>
@@ -64,7 +67,7 @@
     (function () {
       try {
         var from = new URL(document.referrer);
-        if (from.origin === location.origin && /^\/(orders$|archive$|pack$|customers\/)/.test(from.pathname)) {
+        if (from.origin === location.origin && /^\/(orders$|archive$|pack$|swiggy$|customers\/)/.test(from.pathname)) {
           document.getElementById('backBtn').href = from.pathname + from.search;
         }
       } catch (e) { /* opened directly: keep the default */ }
@@ -72,7 +75,40 @@
   </script>
   <% } %>
 <% } %>
-<div class="toast" id="lowToast" role="status" hidden></div>
+<div class="toasts">
+  <a class="toast toast-swiggy" id="swiggyToast" href="/swiggy" role="status" hidden></a>
+  <div class="toast" id="lowToast" role="status" hidden></div>
+</div>
+<script>
+  // New Swiggy orders: check often, because Swiggy drops orders that aren't
+  // accepted in time. The notice stays until it's opened or the order is started.
+  (function () {
+    var n = document.getElementById('swiggyN'), toast = document.getElementById('swiggyToast');
+    function show(waiting) {
+      n.textContent = waiting.length;
+      n.hidden = !waiting.length;
+      toast.hidden = !waiting.length || location.pathname === '/swiggy' || location.pathname === '/pack';
+      toast.textContent = '🛍️ ' + (waiting.length === 1
+        ? 'New Swiggy order ' + waiting[0].ref + '. Tap to open.'
+        : waiting.length + ' new Swiggy orders. Tap to open.');
+    }
+    var known = <%- JSON.stringify(waiting).replace(/</g, '\\u003c') %>;
+    show(known);
+    setInterval(function () {
+      fetch('/swiggy/waiting', { credentials: 'same-origin' })
+        .then(function (r) { return r.json(); })
+        .then(function (waiting) {
+          var ids = known.map(function (o) { return o.id; });
+          var fresh = waiting.some(function (o) { return ids.indexOf(o.id) < 0; });
+          known = waiting;
+          show(waiting);
+          // These two pages list the orders themselves, so reload to show them.
+          if (fresh && (location.pathname === '/swiggy' || location.pathname === '/pack')) location.reload();
+        })
+        .catch(function () { /* offline or signed out; try again next time */ });
+    }, 15000);
+  })();
+</script>
 <script>
   // Low-stock bell: refreshes every minute and pops a notice for items that
   // weren't low the last time this browser looked.

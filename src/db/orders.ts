@@ -85,6 +85,37 @@ export function createOrder(input: {
   return getOrderWithItems(orderId)!;
 }
 
+/** Tag a new order as coming from Swiggy; a given total replaces the menu-price sum. */
+export function markSwiggy(
+  id: number,
+  opts: { externalRef: string; aggregatorId: string | null; totalPaise: number | null }
+): void {
+  getDb()
+    .prepare(
+      `UPDATE orders SET source = 'swiggy', external_ref = @ref, aggregator_id = @agg,
+         total_paise = COALESCE(@total, total_paise) WHERE id = @id`
+    )
+    .run({ id, ref: opts.externalRef, agg: opts.aggregatorId, total: opts.totalPaise });
+}
+
+export function linkAggregator(id: number, aggregatorId: string): void {
+  getDb().prepare("UPDATE orders SET aggregator_id = ? WHERE id = ?").run(aggregatorId, id);
+}
+
+export function setSyncError(id: number, message: string | null): void {
+  getDb().prepare("UPDATE orders SET sync_error = ? WHERE id = ?").run(message, id);
+}
+
+/** Find a Swiggy order by UrbanPiper's id first, then by Swiggy's order number. */
+export function findSwiggyOrder(by: { aggregatorId?: string | null; externalRef?: string | null }): Order | undefined {
+  const find = (column: "aggregator_id" | "external_ref", value: string) =>
+    getDb().prepare(`SELECT * FROM orders WHERE source = 'swiggy' AND ${column} = ?`).get(value) as Order | undefined;
+  return (
+    (by.aggregatorId ? find("aggregator_id", by.aggregatorId) : undefined) ??
+    (by.externalRef ? find("external_ref", by.externalRef) : undefined)
+  );
+}
+
 /** Save the Razorpay payment-link URL for an order. */
 export function setPaymentLink(id: number, url: string): void {
   getDb()
@@ -288,6 +319,7 @@ export function getOrderWithItems(id: number): OrderWithItems | undefined {
 export function listOrders(filter?: {
   status?: OrderStatus | OrderStatus[];
   paymentMethod?: string;
+  source?: "shop" | "swiggy";
   limit?: number;
 }): OrderWithItems[] {
   const db = getDb();
@@ -298,6 +330,11 @@ export function listOrders(filter?: {
     const statuses = Array.isArray(filter.status) ? filter.status : [filter.status];
     clauses.push(`o.status IN (${statuses.map(() => "?").join(",")})`);
     params.push(...statuses);
+  }
+
+  if (filter?.source) {
+    clauses.push("o.source = ?");
+    params.push(filter.source);
   }
 
   if (filter?.paymentMethod) {
@@ -399,8 +436,8 @@ export function searchOrders(opts: {
   const q = (opts.q ?? "").trim();
   if (q) {
     if (/^\d+$/.test(q)) {
-      clauses.push("(o.id = ? OR o.customer_wa_id LIKE ? OR o.customer_name LIKE ?)");
-      params.push(Number(q), `%${q}%`, `%${q}%`);
+      clauses.push("(o.id = ? OR o.customer_wa_id LIKE ? OR o.customer_name LIKE ? OR o.external_ref LIKE ?)");
+      params.push(Number(q), `%${q}%`, `%${q}%`, `%${q}%`);
     } else {
       clauses.push("(o.customer_name LIKE ? OR o.customer_email LIKE ?)");
       params.push(`%${q}%`, `%${q}%`);

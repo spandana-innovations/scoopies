@@ -147,6 +147,16 @@ export function migrate(db: Database.Database): void {
   // before they're paid, without ever double-deducting.
   ensureColumn(db, "orders", "stock_committed_at", "TEXT");
 
+  // Swiggy orders sit alongside shop orders; the indexes stop duplicates.
+  ensureColumn(db, "orders", "source", "TEXT NOT NULL DEFAULT 'shop'");
+  ensureColumn(db, "orders", "external_ref", "TEXT");
+  ensureColumn(db, "orders", "aggregator_id", "TEXT");
+  ensureColumn(db, "orders", "sync_error", "TEXT");
+  db.exec(`
+    CREATE UNIQUE INDEX IF NOT EXISTS idx_orders_external_ref ON orders(source, external_ref) WHERE external_ref IS NOT NULL;
+    CREATE UNIQUE INDEX IF NOT EXISTS idx_orders_aggregator_id ON orders(aggregator_id) WHERE aggregator_id IS NOT NULL;
+  `);
+
   ensureColumn(db, "customers", "profile_pic_url", "TEXT");
   ensureColumn(db, "customers", "contact_phone", "TEXT");
   ensureColumn(db, "customers", "chat_jid", "TEXT");

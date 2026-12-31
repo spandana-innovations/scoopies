@@ -7,11 +7,15 @@
     <h1>Order #<%= order.id %></h1>
     <span class="badge status-<%= order.status %>"><%= statusLabel(order.status) %></span>
     <span class="order-head-total"><%= formatMoney(order.total_paise) %></span>
+    <% var swiggy = order.source === 'swiggy'; %>
+    <% if (swiggy) { %><span class="pill pill-swiggy">Swiggy <%= order.external_ref %></span><% } %>
     <% if (order.fulfilment_type) { %>
       <span class="pill <%= order.fulfilment_type === 'delivery' ? 'pill-deliver' : 'pill-pickup' %>">
         <%= order.fulfilment_type === 'delivery' ? '🛵 Delivery' : '🏪 Pickup' %></span>
     <% } %>
   </div>
+
+  <% if (order.sync_error) { %><div class="flash flash-error"><%= order.sync_error %>. Please update it in the Swiggy app.</div><% } %>
 
   <div class="detail-grid">
     <!-- Items -->
@@ -96,7 +100,7 @@
           <% } %>
           <div>
             <strong><%= order.customer_name || '—' %></strong><br />
-            <span class="muted"><%= order.customer_wa_id %><% if (order.contact_phone) { %> · ☎️ <%= order.contact_phone %><% } %></span>
+            <span class="muted"><%= swiggy ? 'Ordered on Swiggy' : order.customer_wa_id %><% if (order.contact_phone) { %> · ☎️ <%= order.contact_phone %><% } %></span>
             <% if (order.customer_email) { %><br /><span class="muted">📧 <%= order.customer_email %></span><% } %>
           </div>
         </div>
@@ -107,10 +111,12 @@
         <% } else if (order.latitude) { %>
           <p>📍 <a href="https://maps.google.com/?q=<%= order.latitude %>,<%= order.longitude %>" target="_blank" rel="noopener">Location (Maps)</a></p>
         <% } %>
+        <% if (!swiggy) { %>
         <div class="btn-row">
           <a class="btn btn-sm" href="tel:+<%= order.customer_wa_id %>">📞 Call</a>
           <a class="btn btn-sm" href="/customers/<%= order.customer_wa_id %>">👤 Profile</a>
         </div>
+        <% } %>
       </div>
 
       <!-- Edit form -->
@@ -160,7 +166,7 @@
         <% if (order.status !== 'completed' && order.status !== 'cancelled') { %>
           <form method="post" action="/orders/<%= order.id %>/cancel" class="confirm-form" style="margin:0;">
             <input type="hidden" name="_csrf" value="<%= csrfToken %>" />
-            <button type="button" class="btn btn-sm btn-danger" data-confirm="Cancel this order? The customer will be notified.">Cancel</button>
+            <button type="button" class="btn btn-sm btn-danger" data-confirm="Cancel this order?<%= swiggy ? (order.aggregator_id ? ' Swiggy will be told.' : ' Also cancel it in the Swiggy app.') : ' The customer will be notified.' %>">Cancel</button>
           </form>
         <% } %>
         <form method="post" action="/orders/<%= order.id %>/delete" class="confirm-form" style="margin:0;">
@@ -170,6 +176,13 @@
       </div>
     </section>
 
+    <% if (swiggy) { %>
+    <section class="panel">
+      <h2>Delivery</h2>
+      <p>A Swiggy rider collects this order. Payment is handled by Swiggy.</p>
+      <p class="muted"><%= order.aggregator_id ? 'Starting packing and marking it ready are sent to Swiggy automatically.' : 'Added by hand, so accept it and mark it ready in the Swiggy app too.' %></p>
+    </section>
+    <% } else { %>
     <section class="panel">
       <h2>Fulfilment</h2>
       <form method="post" action="/orders/<%= order.id %>/fulfilment" class="stack">
@@ -188,8 +201,10 @@
         <button class="btn btn-sm">Save fulfilment</button>
       </form>
     </section>
+    <% } %>
   </div>
 
+  <% if (!swiggy) { %>
   <!-- WhatsApp conversation (inline, kiosk-friendly — no pop-out) -->
   <div class="detail-grid">
     <section class="panel" style="grid-column: 1 / -1;">
@@ -214,6 +229,8 @@
       </form>
     </section>
   </div>
+
+  <% } %>
 
   <!-- Delivery options (only for delivery) -->
   <% if (order.fulfilment_type === 'delivery') { %>

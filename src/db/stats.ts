@@ -62,7 +62,7 @@ export function topCustomers(
     .prepare(
       `SELECT o.customer_wa_id AS wa_id, MAX(o.customer_name) AS name,
               COUNT(*) AS orders, COALESCE(SUM(o.total_paise),0) AS spent_paise
-       FROM orders o WHERE o.${PAID}
+       FROM orders o WHERE o.${PAID} AND o.source != 'swiggy'
        GROUP BY o.customer_wa_id ORDER BY spent_paise DESC LIMIT ?`
     )
     .all(limit) as { wa_id: string; name: string | null; orders: number; spent_paise: number }[];

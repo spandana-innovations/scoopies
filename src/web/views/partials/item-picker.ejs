@@ -1,0 +1,9 @@
+    <div class="combo">
+      <label for="itemSearch">Items</label>
+      <input type="text" id="itemSearch" placeholder="Choose or search items…" autocomplete="off"
+        role="combobox" aria-expanded="false" aria-controls="itemList" aria-autocomplete="list" />
+      <ul id="itemList" class="combo-list" role="listbox" aria-label="Available items" hidden></ul>
+      <small class="muted">Only items in stock are listed. Pick as many as you need, then set each quantity.</small>
+      <ul id="picked" class="picked" aria-label="Items in this order"></ul>
+      <div class="picked-total" id="pickedTotal" aria-live="polite" hidden></div>
+    </div>
