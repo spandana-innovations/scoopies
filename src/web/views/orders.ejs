@@ -11,6 +11,9 @@
     <a class="btn btn-primary" href="/orders/new">＋ New order</a>
   </div>
 
+  <p class="live" id="live" role="status"><span class="live-dot"></span> <span id="liveText">Live: updates by itself</span></p>
+
+  <div id="board">
   <div class="stats">
     <div class="stat s-pink"><div class="n"><%= counts.pending_payment || 0 %></div><div class="l">Pending payment</div></div>
     <div class="stat s-mint"><div class="n"><%= counts.paid || 0 %></div><div class="l">Paid</div></div>
@@ -34,7 +37,7 @@
     <div class="order-grid">
       <% orders.forEach(function(o) {
            var nexts = nextStatuses(o); %>
-        <div class="order-card">
+        <div class="order-card" data-id="<%= o.id %>">
           <a class="order-card-link" href="/orders/<%= o.id %>">
             <div class="order-card-top">
               <span class="order-id">#<%= o.id %><% if (o.source === 'swiggy') { %> <span class="pill pill-swiggy">Swiggy</span><% } %></span>
@@ -67,5 +70,60 @@
       <% }) %>
     </div>
   <% } %>
+  </div>
 </main>
+<script>
+  // Keeps the board current: re-fetches this page (same filter) and swaps in the
+  // orders and counts when something changed.
+  (function () {
+    var board = document.getElementById('board'), live = document.getElementById('live');
+    var text = document.getElementById('liveText'), last = board.innerHTML, busyUntil = 0, loading = false;
+
+    // Don't pull a "Move to…" menu out from under someone using it.
+    ['pointerdown', 'keydown'].forEach(function (type) {
+      board.addEventListener(type, function (e) {
+        if (e.target.closest('select')) busyUntil = Date.now() + 20000;
+      });
+    });
+    // A chosen status is being saved; the page reloads by itself.
+    board.addEventListener('change', function () { busyUntil = Date.now() + 20000; });
+
+    function ids() {
+      return Array.prototype.map.call(board.querySelectorAll('[data-id]'), function (c) { return c.dataset.id; });
+    }
+
+    function refresh() {
+      if (loading || document.hidden || Date.now() < busyUntil) return;
+      loading = true;
+      fetch(location.href, { credentials: 'same-origin', cache: 'no-store', signal: AbortSignal.timeout(9000) })
+        .then(function (r) {
+          if (r.redirected && new URL(r.url).pathname === '/admin') { location.href = '/admin'; return null; } // signed out
+          if (!r.ok) throw new Error(r.status);
+          return r.text();
+        })
+        .then(function (html) {
+          if (html === null) return;
+          var next = new DOMParser().parseFromString(html, 'text/html').getElementById('board');
+          if (!next) throw new Error('unexpected page');
+          live.classList.remove('live-off');
+          text.textContent = 'Live: updates by itself';
+          if (next.innerHTML === last || Date.now() < busyUntil) return;
+          var before = ids();
+          last = next.innerHTML;
+          board.innerHTML = last;
+          board.querySelectorAll('[data-id]').forEach(function (c) {
+            if (before.indexOf(c.dataset.id) < 0) c.classList.add('order-card-new');
+          });
+        })
+        .catch(function () {
+          live.classList.add('live-off');
+          text.textContent = 'Not updating. Trying to reconnect…';
+        })
+        .then(function () { loading = false; });
+    }
+
+    setInterval(refresh, 10000);
+    document.addEventListener('visibilitychange', refresh); // catch up on returning to the tab
+  })();
+</script>
 <%- include('partials/foot') %>
